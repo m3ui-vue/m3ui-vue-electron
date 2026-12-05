@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-05
+
+### Added
+
+- `MTitleBar`: with `native` controls on macOS, `menus` go to the menu bar at the top of the screen, like every Mac
+  app's (the app menu first, and a standard Edit menu so ⌘C/⌘V keep working unless yours is called Edit). The items'
+  `onSelect` and `menu-select` work the same, and their shortcuts are bound there. Needs the preload rebuilt from this
+  version (an older one just keeps the menus in the bar)
+
 ## [0.2.0] - 2026-12-05
 
 Needs `@m3ui-vue/m3ui-vue` 1.13.0.

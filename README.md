@@ -92,7 +92,7 @@ anything else that should be with `data-no-drag`.
 |---|---|---|
 | `title` | | Window title (or the default slot) |
 | `icon` | | App icon: an image (path, import, URL, data: URL; shown at 20px) or a Material Symbol name |
-| `menus` | | `MenuBarMenu[]` (File, Edit…), rendered by the library's `MMenuBar`: icons, shortcut hints, checks, dividers, submenus. Each item's `onSelect` runs, and `menu-select` gets every chosen item |
+| `menus` | | `MenuBarMenu[]` (File, Edit…), rendered by the library's `MMenuBar`: icons, shortcut hints, checks, dividers, submenus. Each item's `onSelect` runs, and `menu-select` gets every chosen item. With `native` controls on macOS they go to the menu bar at the top of the screen instead (after the app menu, and a standard Edit menu unless yours is called Edit); there the shortcuts are bound, so don't bind those keys yourself. Elsewhere native mode has no system title bar to hold a menu, so they stay in the bar |
 | `menusPosition` | `'inline'` | `'inline'`: menus in the bar after the icon. `'below'`: a row of their own under it (classic) |
 | `syncNativeTheme` | `true` | Keep Electron's `nativeTheme` (dialogs, context menus, scrollbars, macOS frame) on the app's `useTheme()` choice |
 | `color` | `'surface'` | An M3 role or any CSS color |

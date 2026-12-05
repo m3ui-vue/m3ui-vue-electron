@@ -1,6 +1,6 @@
 {
   "name": "@m3ui-vue/electron",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Electron integration for m3ui-vue: a Material Design 3 title bar with native or custom window controls, themed live from the M3 tokens",
   "keywords": ["electron", "material-design", "material-3", "m3", "vue", "title-bar", "window-controls-overlay", "tailwindcss"],
   "homepage": "https://m3ui.dev",
