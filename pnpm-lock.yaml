@@ -167,8 +167,8 @@ importers:
   .:
     devDependencies:
       '@m3ui-vue/m3ui-vue':
-        specifier: ^1.12.0
-        version: 1.12.0(tailwindcss@4.3.5)(vue@3.5.47(typescript@6.0.3))
+        specifier: ^1.13.0
+        version: 1.13.0(tailwindcss@4.3.5)(vue@3.5.47(typescript@6.0.3))
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
@@ -209,8 +209,8 @@ importers:
         specifier: workspace:*
         version: link:..
       '@m3ui-vue/m3ui-vue':
-        specifier: ^1.12.0
-        version: 1.12.0(tailwindcss@4.3.5)(vue@3.5.47(typescript@6.0.3))
+        specifier: ^1.13.0
+        version: 1.13.0(tailwindcss@4.3.5)(vue@3.5.47(typescript@6.0.3))
       vue:
         specifier: ^3.5.46
         version: 3.5.47(typescript@6.0.3)
@@ -346,8 +346,8 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@m3ui-vue/m3ui-vue@1.12.0':
-    resolution: {integrity: sha512-4RXT+i83hcmiPAiugmraA/R8Pvzv++CjteG8K18X845NU2CLp26opl1sj4F6wjnuO47bR5P2VBO/LvDKWXZnCg==}
+  '@m3ui-vue/m3ui-vue@1.13.0':
+    resolution: {integrity: sha512-OnNPDC95CkEgY69TA8TxSLH2IQgBPToE3xPJzc9A2zCHLmROIpG1EgnJMGpvNGjsIT6ucG/oPhLldw40Y/GkFA==}
     peerDependencies:
       '@codemirror/commands': '*'
       '@codemirror/lang-cpp': '*'
@@ -1601,7 +1601,7 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@m3ui-vue/m3ui-vue@1.12.0(tailwindcss@4.3.5)(vue@3.5.47(typescript@6.0.3))':
+  '@m3ui-vue/m3ui-vue@1.13.0(tailwindcss@4.3.5)(vue@3.5.47(typescript@6.0.3))':
     dependencies:
       shape-morph: 0.4.0
       tailwindcss: 4.3.5

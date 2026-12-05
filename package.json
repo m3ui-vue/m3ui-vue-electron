@@ -1,6 +1,6 @@
 {
   "name": "@m3ui-vue/electron",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Electron integration for m3ui-vue: a Material Design 3 title bar with native or custom window controls, themed live from the M3 tokens",
   "keywords": ["electron", "material-design", "material-3", "m3", "vue", "title-bar", "window-controls-overlay", "tailwindcss"],
   "homepage": "https://m3ui.dev",
@@ -40,7 +40,7 @@
     "prepack": "pnpm build"
   },
   "peerDependencies": {
-    "@m3ui-vue/m3ui-vue": "^1.12.0",
+    "@m3ui-vue/m3ui-vue": "^1.13.0",
     "electron": ">=33",
     "vue": "^3.5.0"
   },
@@ -48,7 +48,7 @@
     "electron": { "optional": true }
   },
   "devDependencies": {
-    "@m3ui-vue/m3ui-vue": "^1.12.0",
+    "@m3ui-vue/m3ui-vue": "^1.13.0",
     "@types/node": "^24.0.0",
     "@vitejs/plugin-vue": "^6.0.11",
     "@vue/test-utils": "^2.6.0",

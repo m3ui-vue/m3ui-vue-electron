@@ -5,7 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.0] - Unreleased
+## [0.2.0] - 2026-12-05
+
+Needs `@m3ui-vue/m3ui-vue` 1.13.0.
+
+### Added
+
+- `MTitleBar`: `icon` (an image or a Material Symbol, or the `#icon` slot) and `menus` (File, Edit…, rendered by the
+  library's `MMenuBar`, with a `menu-select` event)
+- `menusPosition`: menus in the bar (`inline`) or in a row of their own under it (`below`)
+- `menusVisibility`, as VS Code's: `visible`, `compact` (one ☰ button holding every menu), `toggle` (shown by a lone
+  Alt, hidden after a pick, Esc or a click elsewhere) or `hidden`
+- `syncNativeTheme` (on by default): Electron's `nativeTheme` (dialogs, context menus, scrollbars, macOS's frame)
+  follows the app's `useTheme()` choice
+- Main process options: `rememberBounds` (reopen with the size, position and maximized state the window closed with)
+  and `externalLinks` (on by default: links that would open a new window or leave the app open in the system browser)
+- `useElectronWindow()`: `accentColor` (the system accent color, Windows and macOS, live; only exposed, never applied
+  for you), `setProgress()` (taskbar / dock progress), `setBadge()`, `requestAttention()` and `setTheme()`
+
+### Changed
+
+- A centered title is centered on the whole window, also with native controls (it was centered on the room the
+  system buttons leave)
+
+### Fixed
+
+- A preload built from an older version of the package no longer breaks the renderer: the newer calls are skipped
+
+## [0.1.0] - 2026-12-05
 
 ### Added
 
