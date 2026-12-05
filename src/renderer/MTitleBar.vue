@@ -1,0 +1,331 @@
+<script setup lang="ts">
+/**
+ * MTitleBar — the window's title bar for an Electron app, in M3: drags the window, double-click maximizes, and holds
+ * the title plus anything you put at its start or end. The controls mode comes from the main process
+ * (`m3WindowOptions({ controls })`), not a prop, so the two can't disagree:
+ * - `native`: the system draws the buttons over the bar (Windows 11 snap layouts, macOS traffic lights) and the bar
+ *   leaves their room free; their colors follow the bar's background and the theme live, palette changes included.
+ * - `custom`: a frameless window; the bar draws M3 buttons (or traffic lights), on the side and with the buttons
+ *   you choose, or your own through `#controls`.
+ * Outside Electron it renders as a plain bar without buttons, so the same app runs in a browser.
+ *
+ * @slot default The title (replaces `title`)
+ * @slot start Content after the leading controls (an app icon, a menu button…)
+ * @slot end Content before the trailing controls (a search field, account button…)
+ * @slot controls Replaces the custom controls (`{ minimize, toggleMaximize, close, maximized, focused }`)
+ */
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { MIcon, useLocale } from '@m3ui-vue/m3ui-vue'
+import { useElectronWindow } from './useElectronWindow'
+
+type Button = 'minimize' | 'maximize' | 'close'
+
+const props = withDefaults(
+  defineProps<{
+    /** The window title */
+    title?: string
+    /** Bar color: an M3 role (`'surface-container'`) or any CSS color */
+    color?: string
+    /** Where the title sits */
+    titleAlign?: 'start' | 'center'
+    /** Custom controls only: which buttons, in this order on the end side (mirrored on the start side) */
+    buttons?: Button[]
+    /** Custom controls only: the side they sit on; `auto` is the start on macOS, the end elsewhere */
+    side?: 'auto' | 'start' | 'end'
+    /** Custom controls only: M3 icon buttons or macOS-style traffic lights; `auto` picks by platform */
+    look?: 'auto' | 'm3' | 'traffic-lights'
+  }>(),
+  { color: 'surface', titleAlign: 'start', buttons: () => ['minimize', 'maximize', 'close'], side: 'auto', look: 'auto' },
+)
+
+const locale = useLocale()
+const win = useElectronWindow()
+const { controls, maximized, focused, fullscreen, isMac, titleBarHeight } = win
+
+const ROLE = /^[a-z]+(-[a-z]+)*$/
+const background = computed(() => (ROLE.test(props.color) ? `var(--color-${props.color})` : props.color))
+const custom = computed(() => win.isElectron && controls.value === 'custom')
+const native = computed(() => win.isElectron && controls.value === 'native')
+const atStart = computed(() => (props.side === 'auto' ? isMac.value : props.side === 'start'))
+const lights = computed(() => (props.look === 'auto' ? isMac.value : props.look === 'traffic-lights'))
+const order = computed<Button[]>(() => {
+  const set = props.buttons.filter((b, i, a) => a.indexOf(b) === i)
+  // Traffic lights always read close, minimize, maximize; M3 buttons put close at the outer edge
+  if (lights.value) return (['close', 'minimize', 'maximize'] as Button[]).filter((b) => set.includes(b))
+  return atStart.value ? [...set].reverse() : set
+})
+const maximizeLabel = computed(() => (maximized.value || fullscreen.value ? locale.windowRestore : locale.windowMaximize))
+const labels = computed<Record<Button, string>>(() => ({ minimize: locale.windowMinimize, maximize: maximizeLabel.value, close: locale.close }))
+const run = (b: Button) => (b === 'minimize' ? win.minimize() : b === 'maximize' ? win.toggleMaximize() : win.close())
+
+// Double-click on the bar itself (not on its content) maximizes, as on every desktop. Native title bars do it on
+// their own over the drag region; frameless ones on Linux don't
+function onDblclick(e: MouseEvent) {
+  if (!custom.value) return
+  if ((e.target as Element).closest('button, a, input, select, textarea, [role="button"], [data-no-drag]')) return
+  win.toggleMaximize()
+}
+
+// ── Native buttons follow the theme ────────────────────────────────────────────────────────────────────────────
+// They aren't CSS, so on every theme or palette change (and while its transition runs, ~300ms) the bar's computed
+// colors are sent each frame; main skips the ones that didn't change. macOS's traffic lights have fixed colors.
+const bar = ref<HTMLElement>()
+const probe = ref<HTMLElement>()
+let raf = 0
+let until = 0
+let observer: MutationObserver | null = null
+let media: MediaQueryList | null = null
+
+function toHex(css: string, under?: [number, number, number]): string | null {
+  const m = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+%?))?/.exec(css)
+  if (!m) return null
+  let a = m[4] == null ? 1 : m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4])
+  const c = [+m[1]!, +m[2]!, +m[3]!]
+  // A see-through bar: blend it over what's under it (the page), since the overlay can't be translucent
+  if (a < 1 && under) c.forEach((v, i) => (c[i] = v * a + under[i]! * (1 - a)))
+  else a = 1
+  return `#${c.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('')}`
+}
+
+function pageColor(): [number, number, number] {
+  const hex = toHex(getComputedStyle(document.body).backgroundColor) ?? toHex(getComputedStyle(document.documentElement).backgroundColor) ?? '#ffffff'
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number]
+}
+
+function sendOverlay() {
+  if (!bar.value || !probe.value) return
+  const color = toHex(getComputedStyle(bar.value).backgroundColor, pageColor())
+  const symbolColor = toHex(getComputedStyle(probe.value).color)
+  if (color && symbolColor) win.setOverlay({ color, symbolColor })
+}
+
+function follow(ms = 600) {
+  if (!native.value || isMac.value) return
+  until = performance.now() + ms
+  if (raf) return
+  const step = () => {
+    sendOverlay()
+    raf = performance.now() < until ? requestAnimationFrame(step) : 0
+  }
+  step()
+}
+const onScheme = () => follow()
+
+function startSync() {
+  if (observer || !native.value || isMac.value) return
+  follow()
+  observer = new MutationObserver(() => follow())
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-palette', 'data-theme'] })
+  media = window.matchMedia?.('(prefers-color-scheme: dark)') ?? null
+  media?.addEventListener?.('change', onScheme)
+}
+
+function stopSync() {
+  observer?.disconnect()
+  observer = null
+  media?.removeEventListener?.('change', onScheme)
+  media = null
+  cancelAnimationFrame(raf)
+  raf = 0
+}
+
+onMounted(() => { if (win.ready.value) startSync() })
+watch([win.ready, native, isMac], () => { stopSync(); if (win.ready.value) startSync() })
+watch(() => props.color, () => follow())
+onBeforeUnmount(stopSync)
+</script>
+
+<template>
+  <header
+    ref="bar"
+    class="m3-title-bar"
+    :class="{ 'm3-title-bar-native': native, 'm3-title-bar-blurred': !focused, 'm3-title-bar-center': titleAlign === 'center' }"
+    :style="{ height: `${titleBarHeight}px`, background }"
+    :data-controls="win.isElectron ? controls : undefined"
+    @dblclick="onDblclick"
+  >
+    <span ref="probe" class="m3-title-bar-probe" aria-hidden="true" />
+    <div class="m3-title-bar-area">
+      <div class="m3-title-bar-start"><slot name="start" /></div>
+      <div class="m3-title-bar-title"><slot>{{ title }}</slot></div>
+      <div class="m3-title-bar-end"><slot name="end" /></div>
+
+      <!-- One set of controls (yours or ours); on the start side it moves first with `order` -->
+      <div v-if="custom" class="m3-title-bar-side" :class="atStart && 'm3-title-bar-controls-start'">
+        <slot name="controls" v-bind="{ minimize: win.minimize, toggleMaximize: win.toggleMaximize, close: win.close, maximized, focused }">
+          <div class="m3-title-bar-controls" :class="lights && 'm3-title-bar-lights'">
+            <button
+              v-for="b in order"
+              :key="b"
+              type="button"
+              :class="['m3-title-bar-btn', `m3-title-bar-btn-${b}`]"
+              :aria-label="labels[b]"
+              :title="labels[b]"
+              @click="run(b)"
+            >
+              <MIcon v-if="!lights" :name="b === 'minimize' ? 'minimize' : b === 'close' ? 'close' : maximized || fullscreen ? 'close_fullscreen' : 'open_in_full'" :size="b === 'maximize' ? 16 : 18" />
+              <svg v-else viewBox="0 0 12 12" aria-hidden="true">
+                <path v-if="b === 'close'" d="M3.5 3.5l5 5M8.5 3.5l-5 5" />
+                <path v-else-if="b === 'minimize'" d="M3 6h6" />
+                <path v-else d="M6 3v6M3 6h6" />
+              </svg>
+            </button>
+          </div>
+        </slot>
+      </div>
+    </div>
+  </header>
+</template>
+
+<style>
+/* Plain CSS on the M3 tokens: the lib's Tailwind build doesn't scan this package, so no utility classes here */
+@layer base {
+  .m3-title-bar {
+    position: relative;
+    display: block;
+    flex-shrink: 0;
+    width: 100%;
+    color: var(--color-on-surface);
+    user-select: none;
+    -webkit-user-select: none;
+    app-region: drag;
+    -webkit-app-region: drag;
+  }
+}
+.m3-title-bar :is(button, a, input, select, textarea, [role='button'], [contenteditable], [data-no-drag]) {
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+.m3-title-bar-area {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding-inline: 8px;
+  box-sizing: border-box;
+}
+/* The system's buttons sit over the bar: keep to the area Window Controls Overlay leaves free */
+.m3-title-bar-native .m3-title-bar-area {
+  position: absolute;
+  inset-block: 0;
+  left: env(titlebar-area-x, 0px);
+  width: env(titlebar-area-width, 100%);
+}
+.m3-title-bar-start,
+.m3-title-bar-end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.m3-title-bar-start:empty,
+.m3-title-bar-end:empty {
+  display: none;
+}
+.m3-title-bar-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding-inline: 4px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--text-title-small, 0.875rem);
+  line-height: var(--text-title-small--line-height, 1.25rem);
+  font-weight: 500;
+  letter-spacing: 0.006em;
+  transition: color 150ms;
+}
+.m3-title-bar-center .m3-title-bar-title {
+  text-align: center;
+}
+.m3-title-bar-blurred .m3-title-bar-title {
+  color: var(--color-on-surface-variant);
+}
+/* What the native buttons' symbols are colored from */
+.m3-title-bar-probe {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  color: var(--color-on-surface-variant);
+}
+
+.m3-title-bar-side {
+  display: flex;
+  flex-shrink: 0;
+}
+.m3-title-bar-controls-start {
+  order: -1;
+}
+.m3-title-bar-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.m3-title-bar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--color-on-surface-variant);
+  cursor: default;
+  outline: none;
+  transition: background-color 150ms, color 150ms;
+}
+.m3-title-bar-btn:hover {
+  background-color: color-mix(in srgb, var(--color-on-surface-variant) 8%, transparent);
+}
+.m3-title-bar-btn:active {
+  background-color: color-mix(in srgb, var(--color-on-surface-variant) 10%, transparent);
+}
+.m3-title-bar-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-secondary);
+}
+.m3-title-bar-btn-close:hover {
+  color: var(--color-error);
+  background-color: color-mix(in srgb, var(--color-error) 8%, transparent);
+}
+.m3-title-bar-btn-close:active {
+  background-color: color-mix(in srgb, var(--color-error) 10%, transparent);
+}
+
+/* Traffic lights: 12px dots 8px apart, glyphs on hover of the group, gray when the window is in the background */
+.m3-title-bar-lights {
+  gap: 8px;
+  padding-inline: 6px;
+}
+.m3-title-bar-lights .m3-title-bar-btn {
+  width: 12px;
+  height: 12px;
+  color: rgb(0 0 0 / 0.55);
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.18);
+}
+.m3-title-bar-lights .m3-title-bar-btn svg {
+  width: 8px;
+  height: 8px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  opacity: 0;
+}
+.m3-title-bar-lights:hover .m3-title-bar-btn svg,
+.m3-title-bar-lights .m3-title-bar-btn:focus-visible svg {
+  opacity: 1;
+}
+.m3-title-bar-lights .m3-title-bar-btn-close { background-color: #ff5f57; }
+.m3-title-bar-lights .m3-title-bar-btn-minimize { background-color: #febc2e; }
+.m3-title-bar-lights .m3-title-bar-btn-maximize { background-color: #28c840; }
+.m3-title-bar-lights .m3-title-bar-btn:hover,
+.m3-title-bar-lights .m3-title-bar-btn-close:hover { color: rgb(0 0 0 / 0.55); filter: brightness(0.94); }
+.m3-title-bar-blurred .m3-title-bar-lights:not(:hover) .m3-title-bar-btn {
+  background-color: color-mix(in srgb, var(--color-on-surface) 20%, transparent);
+  box-shadow: none;
+}
+</style>

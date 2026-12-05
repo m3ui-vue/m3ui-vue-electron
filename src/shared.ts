@@ -1,0 +1,61 @@
+/**
+ * The contract between the three sides: main (`@m3ui-vue/electron/main`), preload (`/preload`) and the renderer
+ * (`@m3ui-vue/electron`). Types and IPC channel names only, no runtime dependency on either side.
+ */
+
+/**
+ * Who draws the window buttons.
+ * - `native`: the system does (`titleBarStyle: 'hidden'` + `titleBarOverlay`): Windows 11 snap layouts, macOS
+ *   traffic lights, Linux's own buttons; their colors follow the M3 theme live.
+ * - `custom`: a frameless window (`frame: false`) and MTitleBar draws M3 buttons (or traffic lights) itself.
+ */
+export type M3Controls = 'native' | 'custom'
+
+/** What the main process says about the window, once, when the renderer asks */
+export interface M3WindowInfo {
+  controls: M3Controls
+  /** `process.platform` of the main process: `'darwin'`, `'win32'`, `'linux'`… */
+  platform: string
+  /** Height of the title bar in px (also the native overlay's height) */
+  titleBarHeight: number
+  state: M3WindowState
+}
+
+/** The window's state, sent again on every change */
+export interface M3WindowState {
+  maximized: boolean
+  fullscreen: boolean
+  focused: boolean
+}
+
+export type M3WindowAction = 'minimize' | 'toggle-maximize' | 'close'
+
+/** Colors of the native buttons (Windows/Linux `titleBarOverlay`), as hex */
+export interface M3OverlayColors {
+  color: string
+  symbolColor: string
+}
+
+/** What the preload exposes to the page (`window.m3ui` by default) */
+export interface M3Bridge {
+  /** Resolves with the window's mode and state */
+  info(): Promise<M3WindowInfo>
+  /** Calls `listener` on every state change; returns the unsubscribe */
+  onState(listener: (state: M3WindowState) => void): () => void
+  action(action: M3WindowAction): void
+  /** Recolors the native buttons (ignored with `custom` controls and on macOS, whose traffic lights are fixed) */
+  setOverlay(colors: M3OverlayColors): void
+}
+
+export const IPC = {
+  info: 'm3ui:info',
+  state: 'm3ui:state',
+  action: 'm3ui:action',
+  overlay: 'm3ui:overlay',
+} as const
+
+/** The default key the bridge is exposed under (`window.m3ui`) */
+export const BRIDGE_KEY = 'm3ui'
+
+/** Default title bar height: Windows 11 caption buttons are 32px, GNOME header bars ~46px; 40 sits between */
+export const DEFAULT_TITLE_BAR_HEIGHT = 40

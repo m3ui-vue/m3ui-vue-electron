@@ -1,0 +1,10 @@
+packages:
+  - playground
+
+allowBuilds:
+  electron: true
+  esbuild: true
+
+# Our own packages: often released right after the library, inside pnpm's one-day release-age window
+minimumReleaseAgeExclude:
+  - '@m3ui-vue/*'

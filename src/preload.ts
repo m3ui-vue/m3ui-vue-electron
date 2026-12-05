@@ -1,0 +1,46 @@
+/**
+ * `@m3ui-vue/electron/preload`: exposes the bridge MTitleBar talks through.
+ *
+ * ```ts
+ * // preload.ts (bundled, as electron-vite does)
+ * import { exposeM3UI } from '@m3ui-vue/electron/preload'
+ * exposeM3UI()
+ * ```
+ *
+ * A sandboxed preload can't `require` npm packages at runtime: bundle it, or paste `createM3Bridge()`'s body (it only
+ * needs `ipcRenderer`).
+ */
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import type { M3Bridge, M3OverlayColors, M3WindowAction, M3WindowState } from './shared'
+
+// Copies of shared.ts's constants (a test keeps them equal): with no runtime import, the built preload is one
+// self-contained file, which a sandboxed preload needs (it can only `require('electron')`)
+const IPC = { info: 'm3ui:info', state: 'm3ui:state', action: 'm3ui:action', overlay: 'm3ui:overlay' } as const
+const BRIDGE_KEY = 'm3ui'
+export { IPC as _IPC, BRIDGE_KEY as _BRIDGE_KEY }
+
+export type { M3Bridge } from './shared'
+
+/** The bridge itself, to expose it yourself (it must end up as `window.m3ui`) */
+export function createM3Bridge(): M3Bridge {
+  return {
+    info: () => ipcRenderer.invoke(IPC.info),
+    onState(listener: (state: M3WindowState) => void) {
+      const handler = (_e: IpcRendererEvent, state: M3WindowState) => listener(state)
+      ipcRenderer.on(IPC.state, handler)
+      return () => { ipcRenderer.removeListener(IPC.state, handler) }
+    },
+    action: (action: M3WindowAction) => ipcRenderer.send(IPC.action, action),
+    setOverlay: (colors: M3OverlayColors) => ipcRenderer.send(IPC.overlay, { color: colors.color, symbolColor: colors.symbolColor }),
+  }
+}
+
+/**
+ * Exposes the bridge as `window.m3ui`, where `useElectronWindow()` and MTitleBar look for it. Uses `contextBridge`
+ * when context isolation is on (the default), a plain global otherwise.
+ */
+export function exposeM3UI(): void {
+  const bridge = createM3Bridge()
+  if (process.contextIsolated) contextBridge.exposeInMainWorld(BRIDGE_KEY, bridge)
+  else (globalThis as unknown as Record<string, unknown>)[BRIDGE_KEY] = bridge
+}
