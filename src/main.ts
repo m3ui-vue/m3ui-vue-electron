@@ -12,8 +12,8 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell, systemPreferences, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent, type Rectangle, type WebContents } from 'electron'
-import { DEFAULT_TITLE_BAR_HEIGHT, IPC, type M3Controls, type M3NativeTheme, type M3OverlayColors, type M3WindowAction, type M3WindowInfo, type M3WindowState } from './shared'
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, screen, shell, systemPreferences, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type Rectangle, type WebContents } from 'electron'
+import { DEFAULT_TITLE_BAR_HEIGHT, IPC, type M3NativeMenu, type M3NativeMenuItem, type M3Controls, type M3NativeTheme, type M3OverlayColors, type M3WindowAction, type M3WindowInfo, type M3WindowState } from './shared'
 
 export type { M3Controls, M3NativeTheme, M3OverlayColors, M3WindowAction, M3WindowInfo, M3WindowState } from './shared'
 
@@ -181,12 +181,32 @@ function register() {
       w.win.once('focus', () => { if (!w.win.isDestroyed()) w.win.flashFrame(false) })
     }
   })
+  // The page's menus in macOS's menu bar (native controls: the page has no bar of its own for them there). The app
+  // menu comes first, and a standard Edit menu unless the page has one: it's what makes ⌘C/⌘V work in the page
+  ipcMain.on(IPC.menu, (e: IpcMainEvent, menus: M3NativeMenu[] | null) => {
+    if (!entry(e.sender) || process.platform !== 'darwin') return
+    original ??= { menu: Menu.getApplicationMenu() }
+    if (!Array.isArray(menus)) return Menu.setApplicationMenu(original.menu)
+    const sender = e.sender
+    const click = (id: number) => () => { if (!sender.isDestroyed()) sender.send(IPC.menuClick, id) }
+    const item = (i: M3NativeMenuItem): MenuItemConstructorOptions =>
+      i.type === 'separator' ? { type: 'separator' }
+        : i.type === 'submenu' ? { label: i.label, enabled: i.enabled, submenu: i.items.map(item) }
+          : { type: i.type, label: i.label, enabled: i.enabled, checked: i.checked, accelerator: i.accelerator, click: click(i.id) }
+    const own = menus.map((m): MenuItemConstructorOptions => ({ label: m.label, enabled: m.enabled, submenu: m.items.map(item) }))
+    const edit = menus.some((m) => EDIT.test(m.label.trim())) ? [] : [{ role: 'editMenu' } as const]
+    Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, ...edit, ...own]))
+  })
   // Accent color changes (Windows sends them; macOS asks for a relaunch of most apps anyway)
   const sendAccent = () => { for (const { win } of windows.values()) if (!win.isDestroyed()) win.webContents.send(IPC.accent, accent()) }
   systemPreferences.on?.('accent-color-changed', sendAccent)
 }
 
 const EXTERNAL = /^(https?|mailto):/i
+// An Edit menu of the page's own, in the languages the library ships
+const EDIT = /^(edit|editar|édition|edition|bearbeiten|modifica|編集|编辑|編輯|편집|تحرير|edycja)$/i
+// The application menu before the page's first menus, put back when they go
+let original: { menu: Menu | null } | undefined
 
 const isHex = (c: unknown): c is string => typeof c === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(c)
 

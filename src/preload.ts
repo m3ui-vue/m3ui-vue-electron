@@ -11,7 +11,7 @@
  * needs `ipcRenderer`).
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { M3Bridge, M3NativeTheme, M3OverlayColors, M3WindowAction, M3WindowState } from './shared'
+import type { M3Bridge, M3NativeMenu, M3NativeTheme, M3OverlayColors, M3WindowAction, M3WindowState } from './shared'
 
 // Copies of shared.ts's constants (a test keeps them equal): with no runtime import, the built preload is one
 // self-contained file, which a sandboxed preload needs (it can only `require('electron')`)
@@ -25,6 +25,8 @@ const IPC = {
   badge: 'm3ui:badge',
   attention: 'm3ui:attention',
   accent: 'm3ui:accent',
+  menu: 'm3ui:menu',
+  menuClick: 'm3ui:menu-click',
 } as const
 const BRIDGE_KEY = 'm3ui'
 export { IPC as _IPC, BRIDGE_KEY as _BRIDGE_KEY }
@@ -50,6 +52,12 @@ export function createM3Bridge(): M3Bridge {
       const handler = (_e: IpcRendererEvent, color: string | null) => listener(color)
       ipcRenderer.on(IPC.accent, handler)
       return () => { ipcRenderer.removeListener(IPC.accent, handler) }
+    },
+    setMenu: (menus: M3NativeMenu[] | null) => ipcRenderer.send(IPC.menu, menus),
+    onMenuClick(listener: (id: number) => void) {
+      const handler = (_e: IpcRendererEvent, id: number) => listener(id)
+      ipcRenderer.on(IPC.menuClick, handler)
+      return () => { ipcRenderer.removeListener(IPC.menuClick, handler) }
     },
   }
 }

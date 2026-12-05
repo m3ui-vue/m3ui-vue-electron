@@ -19,6 +19,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { MIcon, MMenuBar, useLocale, useTheme, type MenuBarItem, type MenuBarMenu } from '@m3ui-vue/m3ui-vue'
 import { useElectronWindow } from './useElectronWindow'
+import { serializeMenus } from './_nativeMenu'
 
 type Button = 'minimize' | 'maximize' | 'close'
 
@@ -66,6 +67,7 @@ const locale = useLocale()
 const revealed = ref(false) // toggle mode: shown by Alt
 const shownMenus = computed<MenuBarMenu[]>(() => {
   const menus = props.menus ?? []
+  if (osMenus.value) return [] // macOS's menu bar has them
   if (!menus.length || props.menusVisibility === 'hidden') return []
   if (props.menusVisibility === 'toggle' && !revealed.value) return []
   if (props.menusVisibility === 'compact') {
@@ -133,6 +135,34 @@ const ROLE = /^[a-z]+(-[a-z]+)*$/
 const background = computed(() => (ROLE.test(props.color) ? `var(--color-${props.color})` : props.color))
 const custom = computed(() => win.isElectron && controls.value === 'custom')
 const native = computed(() => win.isElectron && controls.value === 'native')
+
+// ── Native menus (macOS) ─────────────────────────────────────────────────────────────────────────────────────
+// With native controls on macOS the menus go to the menu bar at the top of the screen, like every Mac app's.
+// Elsewhere the native mode has no system title bar to hold a menu, so they stay in this bar as an MMenuBar.
+const osMenus = computed(() => native.value && isMac.value && win.canSetNativeMenu && !!props.menus?.length)
+let picks = new Map<number, [MenuBarItem, number]>()
+let menuSet = false
+const offClick = win.onNativeMenuClick((id) => {
+  const pick = picks.get(id)
+  if (!pick) return
+  pick[0].onSelect?.()
+  emit('menu-select', pick[0], pick[1])
+})
+watch([osMenus, () => props.menus], () => {
+  if (osMenus.value) {
+    const { data, picks: p } = serializeMenus(props.menus!)
+    picks = p
+    win.setNativeMenu(data)
+    menuSet = true
+  } else if (menuSet) {
+    win.setNativeMenu(null)
+    menuSet = false
+  }
+}, { immediate: true })
+onBeforeUnmount(() => {
+  offClick()
+  if (menuSet) win.setNativeMenu(null)
+})
 const atStart = computed(() => (props.side === 'auto' ? isMac.value : props.side === 'start'))
 const lights = computed(() => (props.look === 'auto' ? isMac.value : props.look === 'traffic-lights'))
 const order = computed<Button[]>(() => {

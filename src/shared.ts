@@ -57,7 +57,23 @@ export interface M3Bridge {
   attention(): void
   /** Calls `listener` when the system accent color changes; returns the unsubscribe */
   onAccent(listener: (color: string | null) => void): () => void
+  /** The app's menus in macOS's menu bar (ignored elsewhere); `null` puts back the menu the app had */
+  setMenu(menus: M3NativeMenu[] | null): void
+  /** Calls `listener` with the `id` of a native menu item when it's chosen; returns the unsubscribe */
+  onMenuClick(listener: (id: number) => void): () => void
 }
+
+/** A menu of the native menu bar (macOS), as MTitleBar sends its `menus`: plain data, the clicks come back by id */
+export interface M3NativeMenu {
+  label: string
+  enabled: boolean
+  items: M3NativeMenuItem[]
+}
+
+export type M3NativeMenuItem =
+  | { type: 'separator' }
+  | { type: 'submenu'; label: string; enabled: boolean; items: M3NativeMenuItem[] }
+  | { type: 'normal' | 'checkbox'; id: number; label: string; enabled: boolean; checked?: boolean; accelerator?: string }
 
 export type M3NativeTheme = 'light' | 'dark' | 'system'
 
@@ -71,6 +87,8 @@ export const IPC = {
   badge: 'm3ui:badge',
   attention: 'm3ui:attention',
   accent: 'm3ui:accent',
+  menu: 'm3ui:menu',
+  menuClick: 'm3ui:menu-click',
 } as const
 
 /** The default key the bridge is exposed under (`window.m3ui`) */

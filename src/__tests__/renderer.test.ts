@@ -5,6 +5,7 @@ import MTitleBar from '../renderer/MTitleBar.vue'
 import { useElectronWindow, _resetElectronWindow } from '../renderer/useElectronWindow'
 import type { M3Bridge, M3WindowInfo, M3WindowState } from '../shared'
 
+let clickListener: ((id: number) => void) | null = null
 function fakeBridge(info: Partial<M3WindowInfo> = {}) {
   let listener: ((s: M3WindowState) => void) | null = null
   const bridge = {
@@ -17,6 +18,8 @@ function fakeBridge(info: Partial<M3WindowInfo> = {}) {
     setBadge: vi.fn(),
     attention: vi.fn(),
     onAccent: vi.fn(() => () => {}),
+    setMenu: vi.fn(),
+    onMenuClick: vi.fn((l: (id: number) => void) => { clickListener = l; return () => { clickListener = null } }),
   } satisfies M3Bridge
   ;(window as any).m3ui = bridge
   return { bridge, push: (s: M3WindowState) => listener?.(s), listening: () => !!listener }
@@ -182,6 +185,42 @@ describe('MTitleBar', () => {
     expect(w.findAll('.m3-title-bar-btn')).toHaveLength(0)
     await w.find('.own').trigger('click')
     expect(bridge.action).toHaveBeenCalledWith('close')
+  })
+
+  it('native on macOS: the menus go to the menu bar, and a click there runs the item', async () => {
+    const { bridge } = fakeBridge({ controls: 'native', platform: 'darwin' })
+    const onSelect = vi.fn()
+    const menus = [{ label: 'File', items: [{ label: 'New', shortcut: 'Ctrl+N', onSelect }, { divider: true }, { label: 'Wrap', checked: true }] }]
+    const w = mount(MTitleBar, { props: { menus } })
+    await flushPromises()
+    expect(w.find('.m3-menu-bar').exists()).toBe(false)
+    const sent = bridge.setMenu.mock.calls.at(-1)![0]!
+    expect(sent).toEqual([{ label: 'File', enabled: true, items: [
+      { type: 'normal', id: 1, label: 'New', enabled: true, accelerator: 'CmdOrCtrl+N' },
+      { type: 'separator' },
+      { type: 'checkbox', id: 2, label: 'Wrap', enabled: true, checked: true, accelerator: undefined },
+    ] }])
+    clickListener!(1)
+    expect(onSelect).toHaveBeenCalled()
+    expect(w.emitted('menu-select')![0]).toEqual([menus[0]!.items[0], 0])
+    w.unmount()
+    expect(bridge.setMenu).toHaveBeenLastCalledWith(null)
+  })
+
+  it('native on macOS with a preload older than 0.3.0: the menus stay in the bar', async () => {
+    const { bridge } = fakeBridge({ controls: 'native', platform: 'darwin' })
+    delete (bridge as Partial<typeof bridge>).setMenu
+    const w = mount(MTitleBar, { props: { menus: [{ label: 'File', items: [{ label: 'New' }] }] } })
+    await flushPromises()
+    expect(w.find('.m3-menu-bar').exists()).toBe(true)
+  })
+
+  it('native on Windows/Linux: no system title bar to hold a menu, so the MMenuBar stays', async () => {
+    const { bridge } = fakeBridge({ controls: 'native', platform: 'win32' })
+    const w = mount(MTitleBar, { props: { menus: [{ label: 'File', items: [{ label: 'New' }] }] } })
+    await flushPromises()
+    expect(w.find('.m3-menu-bar').exists()).toBe(true)
+    expect(bridge.setMenu).not.toHaveBeenCalled()
   })
 
   it('native controls: no buttons drawn, and the overlay gets the bar colors as hex', async () => {

@@ -1,5 +1,5 @@
 import { computed, onScopeDispose, readonly, ref, getCurrentScope, type ComputedRef, type Ref } from 'vue'
-import { BRIDGE_KEY, DEFAULT_TITLE_BAR_HEIGHT, type M3Bridge, type M3Controls, type M3NativeTheme, type M3OverlayColors, type M3WindowState } from '../shared'
+import { BRIDGE_KEY, DEFAULT_TITLE_BAR_HEIGHT, type M3Bridge, type M3NativeMenu, type M3Controls, type M3NativeTheme, type M3OverlayColors, type M3WindowState } from '../shared'
 
 /**
  * The window MTitleBar sits in, from the renderer: its mode and state (reactive) and its buttons. Outside Electron (or
@@ -37,6 +37,12 @@ export interface ElectronWindow {
   setBadge(count: number): void
   /** Flashes the taskbar button / bounces the dock icon until the window gets focus */
   requestAttention(): void
+  /** The preload can set macOS's menu bar (one built before 0.3.0 can't) */
+  canSetNativeMenu: boolean
+  /** macOS's menu bar from MTitleBar's `menus` (it does this itself in native mode); `null` puts the app's back */
+  setNativeMenu(menus: M3NativeMenu[] | null): void
+  /** Calls `listener` with the id of a native menu item when chosen; returns the unsubscribe */
+  onNativeMenuClick(listener: (id: number) => void): () => void
 }
 
 // The methods added after 0.1.0 are called with ?.(): a preload bundled from an older version (an app that updated
@@ -112,6 +118,9 @@ export function useElectronWindow(): ElectronWindow {
     setProgress: (value) => b?.setProgress?.(value),
     setBadge: (count) => b?.setBadge?.(count),
     requestAttention: () => b?.attention?.(),
+    canSetNativeMenu: typeof b?.setMenu === 'function',
+    setNativeMenu: (menus) => b?.setMenu?.(menus),
+    onNativeMenuClick: (listener) => b?.onMenuClick?.(listener) ?? (() => {}),
   }
 }
 

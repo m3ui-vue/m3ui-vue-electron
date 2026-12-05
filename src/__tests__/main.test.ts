@@ -12,6 +12,12 @@ const electron = vi.hoisted(() => ({
   app: { getPath: () => '', setBadgeCount: (n: number) => { void n }, dock: undefined as unknown },
   shell: { openExternal: (u: string) => Promise.resolve(void u) },
   accent: '3366ccff',
+  Menu: {
+    current: 'original' as unknown,
+    getApplicationMenu() { return this.current },
+    setApplicationMenu(m: unknown) { this.current = m },
+    buildFromTemplate: (t: unknown[]) => ({ template: t }),
+  },
 }))
 vi.mock('electron', () => ({
   ipcMain: {
@@ -24,6 +30,7 @@ vi.mock('electron', () => ({
   shell: electron.shell,
   screen: { getAllDisplays: () => [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }] },
   systemPreferences: { getAccentColor: () => electron.accent, on: () => {} },
+  Menu: electron.Menu,
 }))
 electron.app.getPath = () => userData
 
@@ -193,5 +200,34 @@ describe('preload', () => {
     const shared = await import('../shared')
     expect(preload._IPC).toEqual(shared.IPC)
     expect(preload._BRIDGE_KEY).toBe(shared.BRIDGE_KEY)
+  })
+})
+
+describe('native menus (macOS)', () => {
+  it('builds the menu bar from the page\'s menus, app and Edit menus first, clicks go back by id', () => {
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
+    const w = fakeWindow()
+    w.webContents.isDestroyed = () => false
+    setupM3Window(w)
+    handlers.get(IPC.menu)!(from(w), [{ label: 'File', enabled: true, items: [{ type: 'normal', id: 7, label: 'New', enabled: true, accelerator: 'CmdOrCtrl+N' }, { type: 'separator' }] }])
+    const t = (electron.Menu.current as any).template
+    expect(t[0]).toEqual({ role: 'appMenu' })
+    expect(t[1]).toEqual({ role: 'editMenu' })
+    expect(t[2].label).toBe('File')
+    t[2].submenu[0].click()
+    expect(w.webContents.send).toHaveBeenCalledWith(IPC.menuClick, 7)
+    handlers.get(IPC.menu)!(from(w), [{ label: 'Editar', enabled: true, items: [] }])
+    expect((electron.Menu.current as any).template.map((m: any) => m.role ?? m.label)).toEqual(['appMenu', 'Editar'])
+    handlers.get(IPC.menu)!(from(w), null)
+    expect(electron.Menu.current).toBe('original')
+  })
+
+  it('does nothing elsewhere', () => {
+    Object.defineProperty(process, 'platform', { value: 'linux' })
+    const w = fakeWindow()
+    setupM3Window(w)
+    electron.Menu.current = 'original'
+    handlers.get(IPC.menu)!(from(w), [{ label: 'File', enabled: true, items: [] }])
+    expect(electron.Menu.current).toBe('original')
   })
 })
