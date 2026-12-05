@@ -2,4 +2,4 @@
 export { default as MTitleBar } from './renderer/MTitleBar.vue'
 export { useElectronWindow } from './renderer/useElectronWindow'
 export type { ElectronWindow } from './renderer/useElectronWindow'
-export type { M3Bridge, M3Controls, M3OverlayColors, M3WindowAction, M3WindowInfo, M3WindowState } from './shared'
+export type { M3Bridge, M3Controls, M3NativeTheme, M3OverlayColors, M3WindowAction, M3WindowInfo, M3WindowState } from './shared'

@@ -11,8 +11,12 @@ const alias = [
   { find: /^@m3ui-vue\/electron$/, replacement: `${src}/index.ts` },
 ]
 
+// electron-vite leaves dependencies external in main and preload (loaded from node_modules at runtime, i.e. the
+// package's last dist/ build): bundle this one so the alias above applies there too
+const build = { externalizeDeps: { exclude: ['@m3ui-vue/electron'] } }
+
 export default defineConfig({
-  main: { resolve: { alias } },
-  preload: { resolve: { alias } },
+  main: { resolve: { alias }, build },
+  preload: { resolve: { alias }, build },
   renderer: { resolve: { alias }, plugins: [vue(), tailwindcss()] },
 })

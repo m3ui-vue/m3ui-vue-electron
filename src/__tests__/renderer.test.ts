@@ -8,10 +8,15 @@ import type { M3Bridge, M3WindowInfo, M3WindowState } from '../shared'
 function fakeBridge(info: Partial<M3WindowInfo> = {}) {
   let listener: ((s: M3WindowState) => void) | null = null
   const bridge = {
-    info: vi.fn(async () => ({ controls: 'custom', platform: 'linux', titleBarHeight: 40, state: { maximized: false, fullscreen: false, focused: true }, ...info })),
+    info: vi.fn(async (): Promise<M3WindowInfo> => ({ controls: 'custom', platform: 'linux', titleBarHeight: 40, state: { maximized: false, fullscreen: false, focused: true }, accentColor: null, ...info })),
     onState: vi.fn((l: (s: M3WindowState) => void) => { listener = l; return () => { listener = null } }),
     action: vi.fn(),
     setOverlay: vi.fn(),
+    setTheme: vi.fn(),
+    setProgress: vi.fn(),
+    setBadge: vi.fn(),
+    attention: vi.fn(),
+    onAccent: vi.fn(() => () => {}),
   } satisfies M3Bridge
   ;(window as any).m3ui = bridge
   return { bridge, push: (s: M3WindowState) => listener?.(s), listening: () => !!listener }
@@ -49,6 +54,85 @@ describe('useElectronWindow', () => {
 })
 
 describe('MTitleBar', () => {
+  it('an image icon, or a Material Symbol', () => {
+    expect(mount(MTitleBar, { props: { icon: '/icon.png' } }).find('.m3-title-bar-icon img').attributes('src')).toBe('/icon.png')
+    expect(mount(MTitleBar, { props: { icon: 'deployed_code' } }).find('.m3-title-bar-icon img').exists()).toBe(false)
+  })
+
+  it('menus render as a menu bar and forward select', async () => {
+    const w = mount(MTitleBar, { props: { menus: [{ label: 'File', items: [{ label: 'Open' }] }] }, attachTo: document.body })
+    expect(w.find('[role="menubar"]').text()).toBe('File')
+    await w.find('[role="menubar"] button').trigger('click')
+    await flushPromises()
+    ;[...document.body.querySelectorAll<HTMLElement>('.fixed button')].find((b) => b.textContent?.includes('Open'))!.click()
+    expect((w.emitted('menu-select')?.[0]?.[0] as { label: string }).label).toBe('Open')
+    w.unmount()
+  })
+
+  it('a preload older than the renderer (no setTheme…) doesn\'t break it', async () => {
+    const { bridge } = fakeBridge()
+    const old = bridge as Partial<M3Bridge>
+    delete old.setTheme
+    delete old.setProgress
+    delete old.onAccent
+    const errors: unknown[] = []
+    const w = mount(MTitleBar, { props: { title: 'x' }, global: { config: { errorHandler: (e) => errors.push(e) } } })
+    await flushPromises()
+    useElectronWindow().setProgress(0.5)
+    expect(errors).toEqual([])
+    expect(w.text()).toContain('x')
+  })
+
+  it('menus below: their own row under the bar, none inline', () => {
+    const menus = [{ label: 'File', items: [{ label: 'Open' }] }]
+    const w = mount(MTitleBar, { props: { menus, menusPosition: 'below' } })
+    expect(w.find('.m3-title-bar-area [role="menubar"]').exists()).toBe(false)
+    expect(w.find('.m3-title-bar-menu-row [role="menubar"]').text()).toBe('File')
+  })
+
+  it('menus: compact is one ☰ button holding every menu; hidden renders none', async () => {
+    const menus = [{ label: 'File', items: [{ label: 'Open' }] }, { label: 'Edit', items: [{ label: 'Undo' }] }]
+    const w = mount(MTitleBar, { props: { menus, menusVisibility: 'compact' }, attachTo: document.body })
+    const titles = w.findAll('[role="menubar"] [role="menuitem"]')
+    expect(titles).toHaveLength(1)
+    expect(titles[0]!.attributes('aria-label')).toBe('Application menu')
+    await w.setProps({ menusVisibility: 'hidden' })
+    expect(w.find('[role="menubar"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('menus: toggle shows them on a lone Alt, hides them after a pick', async () => {
+    const menus = [{ label: 'File', items: [{ label: 'Open' }] }]
+    const w = mount(MTitleBar, { props: { menus, menusVisibility: 'toggle' }, attachTo: document.body })
+    expect(w.find('[role="menubar"]').exists()).toBe(false)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control' }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt' }))
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt' }))
+    await flushPromises()
+    expect(w.find('[role="menubar"]').exists()).toBe(true)
+    expect(document.activeElement?.textContent).toBe('File')
+    await w.find('[role="menubar"] button').trigger('click')
+    await flushPromises()
+    ;[...document.body.querySelectorAll<HTMLElement>('.fixed button')].find((b) => b.textContent?.includes('Open'))!.click()
+    await flushPromises()
+    expect(w.emitted('menu-select')?.[0]?.[1]).toBe(0)
+    expect(w.find('[role="menubar"]').exists()).toBe(false)
+    // Alt pressed together with another key (Alt+F4…) doesn't toggle
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt' }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F4', altKey: true }))
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt' }))
+    await flushPromises()
+    expect(w.find('[role="menubar"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('keeps the native theme on the app choice', async () => {
+    const { bridge } = fakeBridge()
+    mount(MTitleBar)
+    await flushPromises()
+    expect(bridge.setTheme).toHaveBeenCalled()
+  })
+
   it('outside Electron: a plain bar with the title and no buttons', () => {
     const w = mount(MTitleBar, { props: { title: 'Notes' } })
     expect(w.text()).toContain('Notes')

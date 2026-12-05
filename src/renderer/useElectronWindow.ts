@@ -1,5 +1,5 @@
 import { computed, onScopeDispose, readonly, ref, getCurrentScope, type ComputedRef, type Ref } from 'vue'
-import { BRIDGE_KEY, DEFAULT_TITLE_BAR_HEIGHT, type M3Bridge, type M3Controls, type M3OverlayColors, type M3WindowState } from '../shared'
+import { BRIDGE_KEY, DEFAULT_TITLE_BAR_HEIGHT, type M3Bridge, type M3Controls, type M3NativeTheme, type M3OverlayColors, type M3WindowState } from '../shared'
 
 /**
  * The window MTitleBar sits in, from the renderer: its mode and state (reactive) and its buttons. Outside Electron (or
@@ -19,13 +19,28 @@ export interface ElectronWindow {
   maximized: Readonly<Ref<boolean>>
   fullscreen: Readonly<Ref<boolean>>
   focused: Readonly<Ref<boolean>>
+  /**
+   * The system accent color (`#rrggbb`, Windows and macOS; null elsewhere), live. Seed the palette with it:
+   * `watchEffect(() => accentColor.value && setSeed(accentColor.value))` with `useColorPalette()`
+   */
+  accentColor: Readonly<Ref<string | null>>
   minimize(): void
   toggleMaximize(): void
   close(): void
   /** Recolors the native buttons (MTitleBar does it from the theme; for a bar of your own) */
   setOverlay(colors: M3OverlayColors): void
+  /** Native UI theme (MTitleBar keeps it in step with `useTheme()`; for an app without the bar) */
+  setTheme(theme: M3NativeTheme): void
+  /** Taskbar / dock progress, 0–1; `null` removes it, `'indeterminate'` for an unknown amount (Windows) */
+  setProgress(value: number | 'indeterminate' | null): void
+  /** Badge count on the dock / launcher icon (macOS, Linux Unity launchers); 0 removes it */
+  setBadge(count: number): void
+  /** Flashes the taskbar button / bounces the dock icon until the window gets focus */
+  requestAttention(): void
 }
 
+// The methods added after 0.1.0 are called with ?.(): a preload bundled from an older version (an app that updated
+// the package but not its preload build) must not break the renderer, it just doesn't get those features
 function bridge(): M3Bridge | undefined {
   return typeof window !== 'undefined' ? (window as unknown as Record<string, M3Bridge | undefined>)[BRIDGE_KEY] : undefined
 }
@@ -38,8 +53,10 @@ const titleBarHeight = ref(DEFAULT_TITLE_BAR_HEIGHT)
 const maximized = ref(false)
 const fullscreen = ref(false)
 const focused = ref(true)
+const accentColor = ref<string | null>(null)
 let users = 0
 let unsubscribe: (() => void) | null = null
+let unsubscribeAccent: (() => void) | null = null
 let started: Promise<void> | null = null
 
 function apply(s: M3WindowState) {
@@ -50,11 +67,13 @@ function apply(s: M3WindowState) {
 
 function start(b: M3Bridge) {
   if (!unsubscribe) unsubscribe = b.onState(apply)
+  if (!unsubscribeAccent) unsubscribeAccent = b.onAccent?.((c) => { accentColor.value = c }) ?? null
   started ??= b.info().then((info) => {
     if (!info) return
     controls.value = info.controls
     platform.value = info.platform
     titleBarHeight.value = info.titleBarHeight
+    accentColor.value = info.accentColor ?? null
     apply(info.state)
     ready.value = true
   }).catch(() => { started = null })
@@ -63,6 +82,8 @@ function start(b: M3Bridge) {
 function stop() {
   unsubscribe?.()
   unsubscribe = null
+  unsubscribeAccent?.()
+  unsubscribeAccent = null
 }
 
 export function useElectronWindow(): ElectronWindow {
@@ -82,10 +103,15 @@ export function useElectronWindow(): ElectronWindow {
     maximized: readonly(maximized),
     fullscreen: readonly(fullscreen),
     focused: readonly(focused),
+    accentColor: readonly(accentColor),
     minimize: () => b?.action('minimize'),
     toggleMaximize: () => b?.action('toggle-maximize'),
     close: () => b?.action('close'),
     setOverlay: (colors) => b?.setOverlay(colors),
+    setTheme: (theme) => b?.setTheme?.(theme),
+    setProgress: (value) => b?.setProgress?.(value),
+    setBadge: (count) => b?.setBadge?.(count),
+    requestAttention: () => b?.attention?.(),
   }
 }
 
@@ -101,4 +127,5 @@ export function _resetElectronWindow() {
   maximized.value = false
   fullscreen.value = false
   focused.value = true
+  accentColor.value = null
 }

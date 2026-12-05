@@ -11,11 +11,21 @@
  * needs `ipcRenderer`).
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { M3Bridge, M3OverlayColors, M3WindowAction, M3WindowState } from './shared'
+import type { M3Bridge, M3NativeTheme, M3OverlayColors, M3WindowAction, M3WindowState } from './shared'
 
 // Copies of shared.ts's constants (a test keeps them equal): with no runtime import, the built preload is one
 // self-contained file, which a sandboxed preload needs (it can only `require('electron')`)
-const IPC = { info: 'm3ui:info', state: 'm3ui:state', action: 'm3ui:action', overlay: 'm3ui:overlay' } as const
+const IPC = {
+  info: 'm3ui:info',
+  state: 'm3ui:state',
+  action: 'm3ui:action',
+  overlay: 'm3ui:overlay',
+  theme: 'm3ui:theme',
+  progress: 'm3ui:progress',
+  badge: 'm3ui:badge',
+  attention: 'm3ui:attention',
+  accent: 'm3ui:accent',
+} as const
 const BRIDGE_KEY = 'm3ui'
 export { IPC as _IPC, BRIDGE_KEY as _BRIDGE_KEY }
 
@@ -32,6 +42,15 @@ export function createM3Bridge(): M3Bridge {
     },
     action: (action: M3WindowAction) => ipcRenderer.send(IPC.action, action),
     setOverlay: (colors: M3OverlayColors) => ipcRenderer.send(IPC.overlay, { color: colors.color, symbolColor: colors.symbolColor }),
+    setTheme: (theme: M3NativeTheme) => ipcRenderer.send(IPC.theme, theme),
+    setProgress: (value: number | 'indeterminate' | null) => ipcRenderer.send(IPC.progress, value),
+    setBadge: (count: number) => ipcRenderer.send(IPC.badge, count),
+    attention: () => ipcRenderer.send(IPC.attention),
+    onAccent(listener: (color: string | null) => void) {
+      const handler = (_e: IpcRendererEvent, color: string | null) => listener(color)
+      ipcRenderer.on(IPC.accent, handler)
+      return () => { ipcRenderer.removeListener(IPC.accent, handler) }
+    },
   }
 }
 

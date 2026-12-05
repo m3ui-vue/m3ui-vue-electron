@@ -19,6 +19,8 @@ export interface M3WindowInfo {
   /** Height of the title bar in px (also the native overlay's height) */
   titleBarHeight: number
   state: M3WindowState
+  /** The system accent color as `#rrggbb` (Windows and macOS), or null where there's none */
+  accentColor: string | null
 }
 
 /** The window's state, sent again on every change */
@@ -45,13 +47,30 @@ export interface M3Bridge {
   action(action: M3WindowAction): void
   /** Recolors the native buttons (ignored with `custom` controls and on macOS, whose traffic lights are fixed) */
   setOverlay(colors: M3OverlayColors): void
+  /** Native UI theme (dialogs, context menus, scrollbars, the frame): `nativeTheme.themeSource` */
+  setTheme(theme: M3NativeTheme): void
+  /** Taskbar / dock progress, 0–1; `null` removes it, `'indeterminate'` for an unknown amount (Windows) */
+  setProgress(value: number | 'indeterminate' | null): void
+  /** Badge count on the dock / launcher icon (macOS, Linux Unity launchers); 0 removes it */
+  setBadge(count: number): void
+  /** Flashes the taskbar button / bounces the dock icon until the window gets focus */
+  attention(): void
+  /** Calls `listener` when the system accent color changes; returns the unsubscribe */
+  onAccent(listener: (color: string | null) => void): () => void
 }
+
+export type M3NativeTheme = 'light' | 'dark' | 'system'
 
 export const IPC = {
   info: 'm3ui:info',
   state: 'm3ui:state',
   action: 'm3ui:action',
   overlay: 'm3ui:overlay',
+  theme: 'm3ui:theme',
+  progress: 'm3ui:progress',
+  badge: 'm3ui:badge',
+  attention: 'm3ui:attention',
+  accent: 'm3ui:accent',
 } as const
 
 /** The default key the bridge is exposed under (`window.m3ui`) */

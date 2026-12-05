@@ -10,12 +10,14 @@
  * Outside Electron it renders as a plain bar without buttons, so the same app runs in a browser.
  *
  * @slot default The title (replaces `title`)
- * @slot start Content after the leading controls (an app icon, a menu button…)
+ * @slot start Content after the icon and the menus (a back button, a breadcrumb…)
  * @slot end Content before the trailing controls (a search field, account button…)
  * @slot controls Replaces the custom controls (`{ minimize, toggleMaximize, close, maximized, focused }`)
+ * @slot icon Replaces the app icon
+ * @event menu-select Emitted with the menu item chosen (and its menu's index), as MMenuBar's `select`
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { MIcon, useLocale } from '@m3ui-vue/m3ui-vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { MIcon, MMenuBar, useLocale, useTheme, type MenuBarItem, type MenuBarMenu } from '@m3ui-vue/m3ui-vue'
 import { useElectronWindow } from './useElectronWindow'
 
 type Button = 'minimize' | 'maximize' | 'close'
@@ -24,6 +26,20 @@ const props = withDefaults(
   defineProps<{
     /** The window title */
     title?: string
+    /**
+     * The app icon at the start: an image URL (`'/icon.png'`, an import, a data: URL) or a Material Symbol name.
+     * Clicking it does nothing (the `#icon` slot takes a button of yours)
+     */
+    icon?: string
+    /** Menus (File, Edit…) after the icon, as an MMenuBar: items with submenus, dividers, checks, shortcut hints */
+    menus?: MenuBarMenu[]
+    /** `inline`: the menus sit in the title bar, after the icon. `below`: in a row of their own under it (classic) */
+    menusPosition?: 'inline' | 'below'
+    /**
+     * Like VS Code's "menu bar visibility": `visible`; `compact`, one ☰ button in the bar holding every menu;
+     * `toggle`, hidden until Alt is pressed (and hidden again after a pick, Esc or a click elsewhere); `hidden`
+     */
+    menusVisibility?: 'visible' | 'compact' | 'toggle' | 'hidden'
     /** Bar color: an M3 role (`'surface-container'`) or any CSS color */
     color?: string
     /** Where the title sits */
@@ -34,11 +50,82 @@ const props = withDefaults(
     side?: 'auto' | 'start' | 'end'
     /** Custom controls only: M3 icon buttons or macOS-style traffic lights; `auto` picks by platform */
     look?: 'auto' | 'm3' | 'traffic-lights'
+    /**
+     * Keep the native UI's theme (dialogs, context menus, scrollbars, macOS's frame) on the app's `useTheme()`
+     * choice: light, dark or system
+     */
+    syncNativeTheme?: boolean
   }>(),
-  { color: 'surface', titleAlign: 'start', buttons: () => ['minimize', 'maximize', 'close'], side: 'auto', look: 'auto' },
+  { color: 'surface', titleAlign: 'start', buttons: () => ['minimize', 'maximize', 'close'], side: 'auto', look: 'auto', syncNativeTheme: true, menusPosition: 'inline', menusVisibility: 'visible' },
 )
 
+const emit = defineEmits<{ 'menu-select': [item: MenuBarItem, menu: number] }>()
+
 const locale = useLocale()
+// ── Menus ─────────────────────────────────────────────────────────────────────────────────────────────────────
+const revealed = ref(false) // toggle mode: shown by Alt
+const shownMenus = computed<MenuBarMenu[]>(() => {
+  const menus = props.menus ?? []
+  if (!menus.length || props.menusVisibility === 'hidden') return []
+  if (props.menusVisibility === 'toggle' && !revealed.value) return []
+  if (props.menusVisibility === 'compact') {
+    return [{ label: locale.appMenuLabel, icon: 'menu', items: menus.map((m) => ({ label: m.label, disabled: m.disabled, children: m.items })) }]
+  }
+  return menus
+})
+// The ☰ button always sits in the bar; a row below for it alone would waste a row
+const menusBelow = computed(() => props.menusPosition === 'below' && props.menusVisibility !== 'compact')
+
+const contains = (items: MenuBarItem[], item: MenuBarItem): boolean => items.some((i) => i === item || (!!i.children && contains(i.children, item)))
+function onMenuSelect(item: MenuBarItem) {
+  // The index in `menus`, also from the compact button (where MMenuBar only sees one menu)
+  emit('menu-select', item, Math.max(0, (props.menus ?? []).findIndex((m) => contains(m.items, item))))
+  if (props.menusVisibility === 'toggle') revealed.value = false
+}
+
+// Alt pressed and released alone shows the menus and focuses the first one, as on Windows and Linux
+let altAlone = false
+function onKeydown(e: KeyboardEvent) {
+  altAlone = e.key === 'Alt' && !e.repeat && !e.ctrlKey && !e.shiftKey && !e.metaKey
+}
+function onKeyup(e: KeyboardEvent) {
+  if (e.key !== 'Alt' || !altAlone || props.menusVisibility !== 'toggle' || !props.menus?.length) return
+  altAlone = false
+  e.preventDefault()
+  revealed.value = !revealed.value
+  if (revealed.value) void nextTick(() => bar.value?.querySelector<HTMLElement>('.m3-menu-bar [role="menuitem"]')?.focus())
+}
+// Hidden again once nothing in it is open or focused (a click elsewhere, Esc on a title, Tab away)
+function hideLater() {
+  if (!revealed.value) return
+  setTimeout(() => {
+    const menubar = bar.value?.querySelector('.m3-menu-bar')
+    if (!menubar) return
+    if (menubar.querySelector('[aria-expanded="true"]') || menubar.contains(document.activeElement)) return
+    revealed.value = false
+  }, 0)
+}
+function onBarKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || !revealed.value) return
+  const t = e.target as Element
+  if (t.closest('.m3-menu-bar') && t.getAttribute('aria-expanded') !== 'true') revealed.value = false
+}
+watch(() => props.menusVisibility, () => { revealed.value = false })
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown, true)
+  window.addEventListener('keyup', onKeyup, true)
+  document.addEventListener('pointerdown', hideLater, true)
+  document.addEventListener('focusin', hideLater)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown, true)
+  window.removeEventListener('keyup', onKeyup, true)
+  document.removeEventListener('pointerdown', hideLater, true)
+  document.removeEventListener('focusin', hideLater)
+})
+
+// An image when it looks like one (a path, a URL, a file name), a Material Symbol otherwise
+const iconIsImage = computed(() => !!props.icon && /[/.:]/.test(props.icon))
 const win = useElectronWindow()
 const { controls, maximized, focused, fullscreen, isMac, titleBarHeight } = win
 
@@ -132,6 +219,11 @@ function stopSync() {
 onMounted(() => { if (win.ready.value) startSync() })
 watch([win.ready, native, isMac], () => { stopSync(); if (win.ready.value) startSync() })
 watch(() => props.color, () => follow())
+
+const { theme } = useTheme()
+watch([theme, () => props.syncNativeTheme, win.ready], () => {
+  if (props.syncNativeTheme && win.ready.value) win.setTheme(theme.value)
+}, { immediate: true })
 onBeforeUnmount(stopSync)
 </script>
 
@@ -140,14 +232,21 @@ onBeforeUnmount(stopSync)
     ref="bar"
     class="m3-title-bar"
     :class="{ 'm3-title-bar-native': native, 'm3-title-bar-blurred': !focused, 'm3-title-bar-center': titleAlign === 'center' }"
-    :style="{ height: `${titleBarHeight}px`, background }"
+    :style="{ background }"
     :data-controls="win.isElectron ? controls : undefined"
-    @dblclick="onDblclick"
   >
     <span ref="probe" class="m3-title-bar-probe" aria-hidden="true" />
+    <div class="m3-title-bar-row" :style="{ height: `${titleBarHeight}px` }" @dblclick="onDblclick">
     <div class="m3-title-bar-area">
+      <div v-if="icon || $slots.icon" class="m3-title-bar-icon">
+        <slot name="icon">
+          <img v-if="iconIsImage" :src="icon" alt="" draggable="false" />
+          <MIcon v-else :name="icon!" :size="20" />
+        </slot>
+      </div>
+      <MMenuBar v-if="shownMenus.length && !menusBelow" :menus="shownMenus" :height="Math.min(32, titleBarHeight - 8)" class="m3-title-bar-menus" @select="onMenuSelect" @keydown="onBarKeydown" />
       <div class="m3-title-bar-start"><slot name="start" /></div>
-      <div class="m3-title-bar-title"><slot>{{ title }}</slot></div>
+      <div class="m3-title-bar-title"><span class="m3-title-bar-text"><slot>{{ title }}</slot></span></div>
       <div class="m3-title-bar-end"><slot name="end" /></div>
 
       <!-- One set of controls (yours or ours); on the start side it moves first with `order` -->
@@ -174,6 +273,11 @@ onBeforeUnmount(stopSync)
         </slot>
       </div>
     </div>
+    </div>
+    <!-- The classic menu row: not a drag area, like every app's -->
+    <div v-if="shownMenus.length && menusBelow" class="m3-title-bar-menu-row">
+      <MMenuBar :menus="shownMenus" :height="32" @select="onMenuSelect" @keydown="onBarKeydown" />
+    </div>
   </header>
 </template>
 
@@ -196,6 +300,16 @@ onBeforeUnmount(stopSync)
   app-region: no-drag;
   -webkit-app-region: no-drag;
 }
+.m3-title-bar-row {
+  position: relative;
+}
+.m3-title-bar-menu-row {
+  display: flex;
+  align-items: center;
+  padding: 0 8px 4px;
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
 .m3-title-bar-area {
   display: flex;
   align-items: center;
@@ -206,10 +320,26 @@ onBeforeUnmount(stopSync)
 }
 /* The system's buttons sit over the bar: keep to the area Window Controls Overlay leaves free */
 .m3-title-bar-native .m3-title-bar-area {
-  position: absolute;
-  inset-block: 0;
-  left: env(titlebar-area-x, 0px);
+  /* not positioned, so a centered title centers on the whole row, not on this area */
+  margin-left: env(titlebar-area-x, 0px);
   width: env(titlebar-area-width, 100%);
+}
+.m3-title-bar-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  color: var(--color-primary);
+}
+.m3-title-bar-icon img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  pointer-events: none;
+}
+.m3-title-bar-menus {
+  flex-shrink: 0;
 }
 .m3-title-bar-start,
 .m3-title-bar-end {
@@ -235,8 +365,17 @@ onBeforeUnmount(stopSync)
   letter-spacing: 0.006em;
   transition: color 150ms;
 }
-.m3-title-bar-center .m3-title-bar-title {
-  text-align: center;
+/* Centered on the whole bar, not on the room the menus and controls leave; the empty title box still takes that
+   room so the end content stays at the end */
+.m3-title-bar-center .m3-title-bar-text {
+  position: absolute;
+  inset-inline-start: 50%;
+  top: 50%;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform: translate(calc(-50% * var(--m3-dir, 1)), -50%);
+  pointer-events: none;
 }
 .m3-title-bar-blurred .m3-title-bar-title {
   color: var(--color-on-surface-variant);

@@ -1,15 +1,31 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { EventEmitter } from 'node:events'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 // A fake `electron` main side: ipcMain records its handlers, BrowserWindow is an EventEmitter with the window API
 const handlers = new Map<string, (...a: any[]) => any>()
+const userData = mkdtempSync(join(tmpdir(), 'm3e-'))
+const electron = vi.hoisted(() => ({
+  nativeTheme: { themeSource: 'system' },
+  app: { getPath: () => '', setBadgeCount: (n: number) => { void n }, dock: undefined as unknown },
+  shell: { openExternal: (u: string) => Promise.resolve(void u) },
+  accent: '3366ccff',
+}))
 vi.mock('electron', () => ({
   ipcMain: {
     handle: (ch: string, fn: any) => handlers.set(ch, fn),
     on: (ch: string, fn: any) => handlers.set(ch, fn),
   },
   BrowserWindow: class {},
+  nativeTheme: electron.nativeTheme,
+  app: electron.app,
+  shell: electron.shell,
+  screen: { getAllDisplays: () => [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }] },
+  systemPreferences: { getAccentColor: () => electron.accent, on: () => {} },
 }))
+electron.app.getPath = () => userData
 
 const { m3WindowOptions, setupM3Window } = await import('../main')
 const { IPC } = await import('../shared')
@@ -30,6 +46,13 @@ function fakeWindow() {
   w.setFullScreen = vi.fn()
   w.close = vi.fn()
   w.setTitleBarOverlay = vi.fn()
+  w.setProgressBar = vi.fn()
+  w.flashFrame = vi.fn()
+  w.isMinimized = () => false
+  w.getNormalBounds = () => ({ x: 10, y: 20, width: 800, height: 600 })
+  w.webContents.getURL = () => 'http://localhost:5173/'
+  w.webContents.setWindowOpenHandler = vi.fn((fn: any) => { w.openHandler = fn })
+  w.webContents.on = vi.fn((ev: string, fn: any) => { if (ev === 'will-navigate') w.navigate = fn })
   return w
 }
 const from = (w: any) => ({ sender: w.webContents })
@@ -64,6 +87,7 @@ describe('setupM3Window', () => {
     setupM3Window(w, { controls: 'custom', titleBarHeight: 44 })
     expect(await handlers.get(IPC.info)!(from(w))).toEqual({
       controls: 'custom', platform: process.platform, titleBarHeight: 44, state: { maximized: false, fullscreen: false, focused: true },
+      accentColor: process.platform === 'win32' || process.platform === 'darwin' ? '#3366cc' : null,
     })
     handlers.get(IPC.action)!(from(w), 'toggle-maximize')
     expect(w.maximize).toHaveBeenCalled()
@@ -98,6 +122,69 @@ describe('setupM3Window', () => {
     setupM3Window(w)
     w.emit('closed')
     expect(await handlers.get(IPC.info)!(from(w))).toBeNull()
+  })
+})
+
+describe('the rest of the window', () => {
+  it('native theme follows the app choice, only valid ones', () => {
+    const w = fakeWindow()
+    setupM3Window(w)
+    handlers.get(IPC.theme)!(from(w), 'dark')
+    expect(electron.nativeTheme.themeSource).toBe('dark')
+    handlers.get(IPC.theme)!(from(w), 'purple')
+    expect(electron.nativeTheme.themeSource).toBe('dark')
+  })
+
+  it('taskbar progress, clamped; null removes it; badge count', () => {
+    const w = fakeWindow()
+    setupM3Window(w)
+    const badge = vi.spyOn(electron.app, 'setBadgeCount')
+    handlers.get(IPC.progress)!(from(w), 1.4)
+    handlers.get(IPC.progress)!(from(w), 'indeterminate')
+    handlers.get(IPC.progress)!(from(w), null)
+    expect(w.setProgressBar.mock.calls).toEqual([[1], [2, { mode: 'indeterminate' }], [-1]])
+    handlers.get(IPC.badge)!(from(w), 3.7)
+    expect(badge).toHaveBeenLastCalledWith(3)
+  })
+
+  it('attention flashes an unfocused window until it gets focus', () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    const w = fakeWindow()
+    setupM3Window(w)
+    w.state.focus = false
+    handlers.get(IPC.attention)!(from(w))
+    expect(w.flashFrame).toHaveBeenLastCalledWith(true)
+    w.emit('focus')
+    expect(w.flashFrame).toHaveBeenLastCalledWith(false)
+  })
+
+  it('outside links go to the browser; same-origin navigation stays', () => {
+    const open = vi.spyOn(electron.shell, 'openExternal')
+    const w = fakeWindow()
+    setupM3Window(w)
+    expect(w.openHandler({ url: 'https://m3ui.dev' })).toEqual({ action: 'deny' })
+    expect(open).toHaveBeenLastCalledWith('https://m3ui.dev')
+    const e = { preventDefault: vi.fn() }
+    w.navigate(e, 'http://localhost:5173/settings')
+    expect(e.preventDefault).not.toHaveBeenCalled()
+    w.navigate(e, 'https://github.com')
+    expect(e.preventDefault).toHaveBeenCalled()
+    expect(open).toHaveBeenLastCalledWith('https://github.com')
+  })
+
+  it('remembers bounds: saved on close, restored (and maximized) next time; off-screen loses the position', () => {
+    const w = fakeWindow()
+    setupM3Window(w, { rememberBounds: 'editor' })
+    w.state.max = true
+    w.emit('close')
+    const file = join(userData, 'm3-window-editor.json')
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ x: 10, y: 20, width: 800, height: 600, maximized: true })
+    expect(m3WindowOptions({ rememberBounds: 'editor', controls: 'custom' })).toEqual({ x: 10, y: 20, width: 800, height: 600, frame: false })
+    const next = fakeWindow()
+    setupM3Window(next, { rememberBounds: 'editor' })
+    expect(next.maximize).toHaveBeenCalled()
+    writeFileSync(file, JSON.stringify({ x: 5000, y: 5000, width: 700, height: 500, maximized: false }))
+    expect(m3WindowOptions({ rememberBounds: 'editor', controls: 'custom' })).toEqual({ width: 700, height: 500, frame: false })
   })
 })
 

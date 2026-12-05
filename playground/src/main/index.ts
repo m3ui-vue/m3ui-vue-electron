@@ -3,7 +3,11 @@ import { app, BrowserWindow } from 'electron'
 import { m3WindowOptions, setupM3Window, type M3WindowOptions } from '@m3ui-vue/electron/main'
 
 // `pnpm dev` = native controls, `pnpm dev:custom` = custom (M3_CONTROLS=custom)
-const m3: M3WindowOptions = { controls: process.env.M3_CONTROLS === 'custom' ? 'custom' : 'native' }
+const m3: M3WindowOptions = {
+  controls: process.env.M3_CONTROLS === 'custom' ? 'custom' : 'native',
+  // Reopens where it was closed, at that size (and maximized if it was)
+  rememberBounds: true,
+}
 
 function createWindow() {
   const win = new BrowserWindow({
