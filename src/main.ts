@@ -14,8 +14,10 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain, Menu, nativeTheme, screen, shell, systemPreferences, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type Rectangle, type WebContents } from 'electron'
 import { DEFAULT_TITLE_BAR_HEIGHT, IPC, type M3NativeMenu, type M3NativeMenuItem, type M3Controls, type M3NativeTheme, type M3OverlayColors, type M3WindowAction, type M3WindowInfo, type M3WindowState } from './shared'
+import { registerSplashIpc } from './splash'
 
-export type { M3Controls, M3NativeTheme, M3OverlayColors, M3WindowAction, M3WindowInfo, M3WindowState } from './shared'
+export type { M3Controls, M3NativeTheme, M3OverlayColors, M3SplashUpdate, M3WindowAction, M3WindowInfo, M3WindowState } from './shared'
+export { createSplash, rememberSplashColors, type M3Splash, type M3SplashColors, type M3SplashIndicator, type M3SplashOptions, type M3SplashPreset } from './splash'
 
 export interface M3WindowOptions {
   /** `'native'` (default): the system's buttons, recolored from the theme. `'custom'`: frameless, MTitleBar draws them */
@@ -217,6 +219,8 @@ const isHex = (c: unknown): c is string => typeof c === 'string' && /^#[0-9a-f]{
  */
 export function setupM3Window(win: BrowserWindow, options: M3WindowOptions = {}): () => void {
   register()
+  // The page remembers its theme's colors for the next launch's bootsplash, splash or not this time
+  registerSplashIpc()
   const o = resolve(options)
   const id = win.webContents.id
   windows.set(id, { win, o, overlay: '' })

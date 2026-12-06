@@ -138,11 +138,75 @@ watchEffect(() => win.accentColor.value && setSeed(win.accentColor.value))
 | Badge | macOS, Linux Unity launchers |
 | Attention | all |
 
+### Bootsplash
+
+A small window shown the moment the app starts, with a loading bar and a status line (Discord's launcher is the
+idea), that hands over to your window once it's ready. It's a self-contained page drawn from M3 parts (surface
+container, extra-large corners, the wavy or flat progress indicator), so it shows before your bundle has even loaded.
+Four presets: `classic` (logo, name, bar, status), `banner` (landscape, on the primary container), `minimal` (the logo
+and a short bar) and `immersive` (the whole window in the primary color); each has its own size, which `width` and
+`height` change.
+
+It goes when the app is ready (by default, with the bar on your `progress()` steps or indeterminate), or after a set
+time with `duration`: the bar fills by itself over it, and it still waits for the app if that's slower.
+
+```ts
+// main
+import { createSplash, m3WindowOptions, setupM3Window } from '@m3ui-vue/electron/main'
+
+app.whenReady().then(async () => {
+  const splash = createSplash({ title: 'Acme', logo: join(import.meta.dirname, 'icon.png'), footer: `v${app.getVersion()}` })
+  const win = new BrowserWindow({ show: false, ...m3WindowOptions(m3), webPreferences: { preload } })
+  setupM3Window(win, m3)
+  splash.progress(0.3, 'Loading your workspace…')   // 0–1; null for an indeterminate bar
+  win.loadURL(url)
+  await splash.handoff(win)                         // shows win once it's ready, then the splash fades out
+})
+```
+
+The page can drive it too, and say when it's really ready (after its first data, say):
+
+```ts
+// main: splash.handoff(win, { waitForRenderer: true })
+const win = useElectronWindow()
+win.splashProgress(0.6, 'Syncing projects…')
+await loadEverything()
+win.splashDone()
+```
+
+| Option | Default | |
+|---|---|---|
+| `preset` | `'classic'` | `'classic'`, `'banner'`, `'minimal'`, `'immersive'` |
+| `indicator` | `'wavy'` | M3 Expressive's wavy indicator, or `'linear'` |
+| `duration` | none | ms: a set time, the bar fills by itself (it still waits for the app if that's slower) |
+| `title` | `app.getName()` | Under the logo |
+| `logo` | the title's initial | A file path (png, svg, jpg, webp, ico), a data: or http(s) URL |
+| `logoSize` | per preset | px: 96 classic, 72 banner, 112 minimal and immersive |
+| `status`, `progress` | `''`, `null` | The first status line and bar (null: indeterminate) |
+| `footer` | `''` | A line at the bottom, e.g. the version |
+| `theme` | `'system'` | `'light'`, `'dark'`, or the system's |
+| `colors` | M3 baseline | First-launch colors: `{ primary, surface, … }`, or `{ light: {…}, dark: {…} }` |
+| `remember` | `true` | Later launches use the theme and palette the app last showed |
+| `width`, `height` | per preset | classic 300 × 340, banner 520 × 280, minimal 240 × 240, immersive 360 × 420 |
+| `rounded` | not on Linux | 28px corners on a transparent window (a Linux window manager without a compositor paints them black) |
+| `fontFamily` | `system-ui, sans-serif` | Your app's fonts aren't loaded there |
+| `minDuration` | `700` | ms it stays at least, so a fast start doesn't flash it |
+
+`handoff(win, { waitForRenderer, timeout })` waits for `win`'s `ready-to-show` (or `splashDone()`; `timeout`, 20 s by
+default, shows it anyway), shows it, fades the splash out and closes it; if `win` closes first, the splash goes too.
+`splash.close()` closes it without showing anything.
+
+**Your theme from the second launch on.** The page keeps its current colors (light or dark, the palette, a seed) in
+the userData folder whenever they change, and the next splash is painted with them: only the very first launch uses
+`colors` or the baseline. `remember: false` turns it off. `@m3ui-vue/electron/splash-html` has the page alone
+(`splashHtml()`), to preview it or serve it from another shell.
+
 ## Playground
 
 ```bash
 pnpm install
-pnpm -C playground dev          # native controls
+pnpm -C playground dev          # native controls, after the bootsplash (M3_SPLASH=0 skips it; M3_SPLASH_PRESET=banner,
+                                # M3_SPLASH_INDICATOR=linear, M3_SPLASH_DURATION=4000 try the options)
 pnpm -C playground dev:custom   # frameless, custom controls
 ```
 

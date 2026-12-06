@@ -11,7 +11,7 @@
  * needs `ipcRenderer`).
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { M3Bridge, M3NativeMenu, M3NativeTheme, M3OverlayColors, M3WindowAction, M3WindowState } from './shared'
+import type { M3Bridge, M3SplashUpdate, M3NativeMenu, M3NativeTheme, M3OverlayColors, M3WindowAction, M3WindowState } from './shared'
 
 // Copies of shared.ts's constants (a test keeps them equal): with no runtime import, the built preload is one
 // self-contained file, which a sandboxed preload needs (it can only `require('electron')`)
@@ -27,6 +27,9 @@ const IPC = {
   accent: 'm3ui:accent',
   menu: 'm3ui:menu',
   menuClick: 'm3ui:menu-click',
+  splash: 'm3ui:splash',
+  splashDone: 'm3ui:splash-done',
+  splashColors: 'm3ui:splash-colors',
 } as const
 const BRIDGE_KEY = 'm3ui'
 export { IPC as _IPC, BRIDGE_KEY as _BRIDGE_KEY }
@@ -59,6 +62,9 @@ export function createM3Bridge(): M3Bridge {
       ipcRenderer.on(IPC.menuClick, handler)
       return () => { ipcRenderer.removeListener(IPC.menuClick, handler) }
     },
+    splash: (update: M3SplashUpdate) => ipcRenderer.send(IPC.splash, { progress: update.progress, status: update.status }),
+    splashDone: () => ipcRenderer.send(IPC.splashDone),
+    splashColors: (scheme: 'light' | 'dark', colors: Record<string, string>) => ipcRenderer.send(IPC.splashColors, scheme, { ...colors }),
   }
 }
 

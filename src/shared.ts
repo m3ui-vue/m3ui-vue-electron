@@ -61,6 +61,12 @@ export interface M3Bridge {
   setMenu(menus: M3NativeMenu[] | null): void
   /** Calls `listener` with the `id` of a native menu item when it's chosen; returns the unsubscribe */
   onMenuClick(listener: (id: number) => void): () => void
+  /** Updates the bootsplash (`createSplash()` in the main process) while the app loads */
+  splash?(update: M3SplashUpdate): void
+  /** Tells the bootsplash this window is ready (`handoff(win, { waitForRenderer: true })`) */
+  splashDone?(): void
+  /** Remembers the theme's colors for the next launch's bootsplash */
+  splashColors?(scheme: 'light' | 'dark', colors: Record<string, string>): void
 }
 
 /** A menu of the native menu bar (macOS), as MTitleBar sends its `menus`: plain data, the clicks come back by id */
@@ -89,7 +95,16 @@ export const IPC = {
   accent: 'm3ui:accent',
   menu: 'm3ui:menu',
   menuClick: 'm3ui:menu-click',
+  splash: 'm3ui:splash',
+  splashDone: 'm3ui:splash-done',
+  splashColors: 'm3ui:splash-colors',
 } as const
+
+/** A change to the bootsplash: the bar (0–1, null for indeterminate) and/or the status line */
+export interface M3SplashUpdate {
+  progress?: number | null
+  status?: string
+}
 
 /** The default key the bridge is exposed under (`window.m3ui`) */
 export const BRIDGE_KEY = 'm3ui'

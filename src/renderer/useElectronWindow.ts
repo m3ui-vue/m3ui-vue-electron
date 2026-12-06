@@ -1,5 +1,6 @@
 import { computed, onScopeDispose, readonly, ref, getCurrentScope, type ComputedRef, type Ref } from 'vue'
-import { BRIDGE_KEY, DEFAULT_TITLE_BAR_HEIGHT, type M3Bridge, type M3NativeMenu, type M3Controls, type M3NativeTheme, type M3OverlayColors, type M3WindowState } from '../shared'
+import { SPLASH_TOKENS } from '../splashHtml'
+import { BRIDGE_KEY, DEFAULT_TITLE_BAR_HEIGHT, type M3Bridge, type M3SplashUpdate, type M3NativeMenu, type M3Controls, type M3NativeTheme, type M3OverlayColors, type M3WindowState } from '../shared'
 
 /**
  * The window MTitleBar sits in, from the renderer: its mode and state (reactive) and its buttons. Outside Electron (or
@@ -43,6 +44,15 @@ export interface ElectronWindow {
   setNativeMenu(menus: M3NativeMenu[] | null): void
   /** Calls `listener` with the id of a native menu item when chosen; returns the unsubscribe */
   onNativeMenuClick(listener: (id: number) => void): () => void
+  /** Updates the bootsplash (`createSplash()` in the main process): its bar (0–1, null for indeterminate) and status */
+  splashProgress(value: number | null, status?: string): void
+  /** Tells the bootsplash this window is ready to show (with `splash.handoff(win, { waitForRenderer: true })`) */
+  splashDone(): void
+  /**
+   * Keeps the page's theme colors (light or dark, and the palette) for the next launch's bootsplash. Done on its own
+   * whenever the theme or the palette changes; call it after changing the tokens some other way
+   */
+  rememberSplashColors(): void
 }
 
 // The methods added after 0.1.0 are called with ?.(): a preload bundled from an older version (an app that updated
@@ -64,6 +74,42 @@ let users = 0
 let unsubscribe: (() => void) | null = null
 let unsubscribeAccent: (() => void) | null = null
 let started: Promise<void> | null = null
+let stopColors: (() => void) | null = null
+
+/** The splash colors from the page's tokens, and whether it's dark */
+function readSplashColors(): { scheme: 'light' | 'dark'; colors: Record<string, string> } | null {
+  if (typeof document === 'undefined') return null
+  const cs = getComputedStyle(document.documentElement)
+  const colors: Record<string, string> = {}
+  for (const [key, token] of Object.entries(SPLASH_TOKENS)) {
+    const v = cs.getPropertyValue(token).trim()
+    if (v) colors[key] = v
+  }
+  return Object.keys(colors).length ? { scheme: document.documentElement.classList.contains('dark') ? 'dark' : 'light', colors } : null
+}
+
+function sendSplashColors(b: M3Bridge) {
+  const read = readSplashColors()
+  if (read) b.splashColors?.(read.scheme, read.colors)
+}
+
+// Follows theme and palette changes (the class and data-palette on <html>, the system scheme), once they've settled:
+// the tokens animate for a moment when they change
+function watchColors(b: M3Bridge) {
+  if (stopColors || !b.splashColors || typeof MutationObserver === 'undefined') return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const later = () => { clearTimeout(timer); timer = setTimeout(() => sendSplashColors(b), 800) }
+  const observer = new MutationObserver(later)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-palette', 'data-theme', 'data-contrast'] })
+  const media = window.matchMedia?.('(prefers-color-scheme: dark)')
+  media?.addEventListener?.('change', later)
+  later()
+  stopColors = () => {
+    clearTimeout(timer)
+    observer.disconnect()
+    media?.removeEventListener?.('change', later)
+  }
+}
 
 function apply(s: M3WindowState) {
   maximized.value = s.maximized
@@ -74,6 +120,7 @@ function apply(s: M3WindowState) {
 function start(b: M3Bridge) {
   if (!unsubscribe) unsubscribe = b.onState(apply)
   if (!unsubscribeAccent) unsubscribeAccent = b.onAccent?.((c) => { accentColor.value = c }) ?? null
+  watchColors(b)
   started ??= b.info().then((info) => {
     if (!info) return
     controls.value = info.controls
@@ -90,6 +137,8 @@ function stop() {
   unsubscribe = null
   unsubscribeAccent?.()
   unsubscribeAccent = null
+  stopColors?.()
+  stopColors = null
 }
 
 export function useElectronWindow(): ElectronWindow {
@@ -121,6 +170,9 @@ export function useElectronWindow(): ElectronWindow {
     canSetNativeMenu: typeof b?.setMenu === 'function',
     setNativeMenu: (menus) => b?.setMenu?.(menus),
     onNativeMenuClick: (listener) => b?.onMenuClick?.(listener) ?? (() => {}),
+    splashProgress: (value, status) => b?.splash?.(status === undefined ? { progress: value } : { progress: value, status } satisfies M3SplashUpdate),
+    splashDone: () => b?.splashDone?.(),
+    rememberSplashColors: () => { if (b) sendSplashColors(b) },
   }
 }
 

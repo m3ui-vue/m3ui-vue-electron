@@ -27,6 +27,11 @@
       "import": "./dist/preload.js",
       "require": "./dist/preload.cjs"
     },
+    "./splash-html": {
+      "types": "./dist/splashHtml.d.ts",
+      "import": "./dist/splash-html.js",
+      "require": "./dist/splash-html.cjs"
+    },
     "./styles": "./dist/styles.css"
   },
   "main": "./dist/index.js",
