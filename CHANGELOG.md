@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-06
+
+### Added
+
+- Bootsplash: `createSplash()` (main) opens a small frameless window at once, with the app's logo and name, an M3
+  progress indicator (wavy by default, or `indicator: 'linear'`) and a status line, in one of four `preset`s
+  (`classic`, `banner`, `minimal`, `immersive`, each with its own size, which `width`/`height` change), and
+  `handoff(win)` shows the app's window once it's ready and fades the splash out, or after a set `duration` (the bar
+  fills by itself). The page can drive it (`useElectronWindow().splashProgress()`, `splashDone()` with `handoff(win, {
+  waitForRenderer: true })`). It's painted with the theme and palette the app last showed (kept in the userData
+  folder), so only the first launch uses the defaults. `@m3ui-vue/electron/splash-html` exports the page alone. Needs
+  the preload rebuilt from this version for the renderer half
+
 ## [0.3.0] - 2026-12-05
 
 ### Added
