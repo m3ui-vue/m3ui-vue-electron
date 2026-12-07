@@ -18,5 +18,7 @@ const build = { externalizeDeps: { exclude: ['@m3ui-vue/electron'] } }
 export default defineConfig({
   main: { resolve: { alias }, build },
   preload: { resolve: { alias }, build },
-  renderer: { resolve: { alias }, plugins: [vue(), tailwindcss()] },
+  // One copy of the library and Vue: ../src would otherwise import them from the repo root (the package's own dev
+  // dependency, often an older release) and the page would run two (missing exports, two theme states)
+  renderer: { resolve: { alias, dedupe: ['@m3ui-vue/m3ui-vue', 'vue'] }, plugins: [vue(), tailwindcss()] },
 })
