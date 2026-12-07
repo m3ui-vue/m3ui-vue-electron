@@ -14,7 +14,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 // The bootsplash, with a pretend start: a few steps on the bar before the app's window takes over (M3_SPLASH=0 skips it)
 async function start() {
   if (process.env.M3_SPLASH === '0') return createWindow()
-  // M3_SPLASH_PRESET=banner|minimal|immersive, M3_SPLASH_INDICATOR=linear, M3_SPLASH_DURATION=4000 (ms: a set time,
+  // M3_SPLASH_PRESET=banner|minimal|immersive|spotlight|split|expressive|aurora, M3_SPLASH_INDICATOR=linear, M3_SPLASH_DURATION=4000 (ms: a set time,
   // the bar fills by itself)
   const duration = Number(process.env.M3_SPLASH_DURATION) || undefined
   const splash = createSplash({

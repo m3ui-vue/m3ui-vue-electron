@@ -216,6 +216,22 @@ describe('createSplash', () => {
 })
 
 describe('splashHtml', () => {
+  it('every preset has its layout, size and logo size; the decoration only shows in the ones that use it', async () => {
+    const { SPLASH_PRESETS, SPLASH_SIZES, SPLASH_LOGO_SIZES } = await import('../splashHtml')
+    expect(SPLASH_PRESETS).toHaveLength(8)
+    for (const preset of SPLASH_PRESETS) {
+      const page = splashHtml({ title: 'A', logoSize: SPLASH_LOGO_SIZES[preset], status: '', progress: null, colors: SPLASH_BASELINE.dark, fontFamily: 'system-ui', rounded: true, footer: '', preset })
+      expect(page).toContain(`<body class="p-${preset} `)
+      expect(page).toContain(`.p-${preset} .card{grid-template:`)
+      expect(SPLASH_SIZES[preset].width).toBeGreaterThan(0)
+    }
+    const page = splashHtml({ title: 'A', logoSize: 80, status: '', progress: null, colors: SPLASH_BASELINE.dark, fontFamily: 'system-ui', rounded: true, footer: '', preset: 'expressive' })
+    expect(page).toContain('<div class="deco" aria-hidden="true"><svg class="shape"')
+    expect(page).toMatch(/\.deco\{display:none/)
+    // An unknown preset falls back to classic
+    expect(splashHtml({ title: 'A', logoSize: 80, status: '', progress: null, colors: SPLASH_BASELINE.dark, fontFamily: 'system-ui', rounded: true, footer: '', preset: 'nope' as never })).toContain('<body class="p-classic ')
+  })
+
   it('escapes the text and draws a determinate bar with its stop dot', () => {
     const page = splashHtml({ title: '<b>X</b>', logoSize: 96, status: '"hi"', progress: 0.5, colors: SPLASH_BASELINE.light, fontFamily: 'system-ui', rounded: true, footer: '' })
     expect(page).toContain('&#60;b&#62;X&#60;/b&#62;')

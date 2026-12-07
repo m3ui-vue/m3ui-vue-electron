@@ -143,9 +143,11 @@ watchEffect(() => win.accentColor.value && setSeed(win.accentColor.value))
 A small window shown the moment the app starts, with a loading bar and a status line (Discord's launcher is the
 idea), that hands over to your window once it's ready. It's a self-contained page drawn from M3 parts (surface
 container, extra-large corners, the wavy or flat progress indicator), so it shows before your bundle has even loaded.
-Four presets: `classic` (logo, name, bar, status), `banner` (landscape, on the primary container), `minimal` (the logo
-and a short bar) and `immersive` (the whole window in the primary color); each has its own size, which `width` and
-`height` change.
+Eight presets: `classic` (logo, name, bar, status), `banner` (landscape, on the primary container), `minimal` (the logo
+and a short bar), `immersive` (the whole window in the primary color), `spotlight` (the logo under a breathing glow,
+the bar along the bottom edge), `split` (landscape, a primary pane with the logo beside the name), `expressive` (the
+logo on a turning M3 Expressive shape) and `aurora` (blurred color fields behind a large name); each has its own size,
+which `width` and `height` change.
 
 It goes when the app is ready (by default, with the bar on your `progress()` steps or indeterminate), or after a set
 time with `duration`: the bar fills by itself over it, and it still waits for the app if that's slower.
@@ -176,18 +178,18 @@ win.splashDone()
 
 | Option | Default | |
 |---|---|---|
-| `preset` | `'classic'` | `'classic'`, `'banner'`, `'minimal'`, `'immersive'` |
+| `preset` | `'classic'` | `'classic'`, `'banner'`, `'minimal'`, `'immersive'`, `'spotlight'`, `'split'`, `'expressive'`, `'aurora'` |
 | `indicator` | `'wavy'` | M3 Expressive's wavy indicator, or `'linear'` |
 | `duration` | none | ms: a set time, the bar fills by itself (it still waits for the app if that's slower) |
 | `title` | `app.getName()` | Under the logo |
 | `logo` | the title's initial | A file path (png, svg, jpg, webp, ico), a data: or http(s) URL |
-| `logoSize` | per preset | px: 96 classic, 72 banner, 112 minimal and immersive |
+| `logoSize` | per preset | px: 96 classic, 72 banner, 112 minimal and immersive, 88 spotlight, 96 split, 80 expressive, 48 aurora |
 | `status`, `progress` | `''`, `null` | The first status line and bar (null: indeterminate) |
 | `footer` | `''` | A line at the bottom, e.g. the version |
 | `theme` | `'system'` | `'light'`, `'dark'`, or the system's |
 | `colors` | M3 baseline | First-launch colors: `{ primary, surface, … }`, or `{ light: {…}, dark: {…} }` |
 | `remember` | `true` | Later launches use the theme and palette the app last showed |
-| `width`, `height` | per preset | classic 300 × 340, banner 520 × 280, minimal 240 × 240, immersive 360 × 420 |
+| `width`, `height` | per preset | classic 300 × 340, banner 520 × 280, minimal 240 × 240, immersive 360 × 420, spotlight 320 × 360, split 560 × 300, expressive 320 × 380, aurora 440 × 300 |
 | `rounded` | not on Linux | 28px corners on a transparent window (a Linux window manager without a compositor paints them black) |
 | `fontFamily` | `system-ui, sans-serif` | Your app's fonts aren't loaded there |
 | `minDuration` | `700` | ms it stays at least, so a fast start doesn't flash it |
