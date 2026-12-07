@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Four more bootsplash presets: `spotlight` (the logo under a breathing glow of the primary, the bar along the bottom
+  edge), `split` (landscape, a primary pane with the logo beside the name), `expressive` (the logo on a slowly turning
+  M3 Expressive shape) and `aurora` (blurred color fields drifting behind a large name)
+- MTitleBar: under an MSplash (m3ui-vue 1.18.0 marks `<html data-m3-splash>`), the native window buttons take the
+  splash's color, symbols too, so they blend into it
+
+### Fixed
+
+- The bootsplash opens in the scheme the app last showed: on Linux `nativeTheme` still says light when it opens, so a
+  dark app got the light colors (the baseline purple)
+- A palette or theme picked right before closing the window is kept for the next bootsplash (it used to be lost with
+  the 800ms wait)
+
 ## [0.4.0] - 2026-12-06
 
 ### Added
