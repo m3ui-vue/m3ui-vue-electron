@@ -42,7 +42,10 @@ export interface M3SplashOptions {
   progress?: number | null
   /** A line under everything, e.g. the version: `` `v${app.getVersion()}` `` */
   footer?: string
-  /** Light or dark: default `'system'` (`nativeTheme.shouldUseDarkColors`) */
+  /**
+   * Light or dark: default `'system'`, the scheme the app last showed (remembered with its colors, so an app set to
+   * light on a dark system opens light), else `nativeTheme.shouldUseDarkColors`
+   */
   theme?: 'light' | 'dark' | 'system'
   /**
    * The colors for the first launch, per scheme or for both. Default the M3 baseline (purple). Later launches use the
@@ -93,7 +96,7 @@ export interface M3Splash {
 
 const COLORS_FILE = 'm3-splash.json'
 const colorsFile = () => join(app.getPath('userData'), COLORS_FILE)
-type Remembered = Partial<Record<'light' | 'dark', Partial<M3SplashColors>>>
+type Remembered = Partial<Record<'light' | 'dark', Partial<M3SplashColors>>> & { last?: 'light' | 'dark' }
 
 function readRemembered(): Remembered {
   try {
@@ -110,8 +113,11 @@ const clean = (c: Partial<M3SplashColors> | undefined): Partial<M3SplashColors> 
 export function rememberSplashColors(scheme: 'light' | 'dark', colors: Partial<M3SplashColors>): void {
   const all = readRemembered()
   const next = clean(colors)
-  if (JSON.stringify(all[scheme]) === JSON.stringify(next)) return
+  if (all.last === scheme && JSON.stringify(all[scheme]) === JSON.stringify(next)) return
   all[scheme] = next
+  // The scheme it showed too: on Linux nativeTheme still says light when the splash opens (it learns the system's
+  // scheme a moment later), so a dark app opened with the light colors, i.e. the baseline purple
+  all.last = scheme
   try {
     writeFileSync(colorsFile(), JSON.stringify(all))
   } catch { /* a read-only userData: the next splash uses the defaults */ }
@@ -160,7 +166,11 @@ export function registerSplashIpc(): void {
 /** Opens the bootsplash now. Call it as soon as the app is ready (`app.whenReady()`), before creating the main window */
 export function createSplash(options: M3SplashOptions = {}): M3Splash {
   register()
-  const scheme = options.theme === 'light' || options.theme === 'dark' ? options.theme : nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
+  const remembered = options.remember === false ? {} : readRemembered()
+  // A file from before `last` was kept: its only scheme, if it has just one
+  const only = (['light', 'dark'] as const).filter((k) => remembered[k])
+  const last = remembered.last === 'light' || remembered.last === 'dark' ? remembered.last : only.length === 1 ? only[0] : undefined
+  const scheme = options.theme === 'light' || options.theme === 'dark' ? options.theme : last ?? (nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
   const given = options.colors ?? {}
   const perScheme = 'light' in given || 'dark' in given
     ? (given as { light?: Partial<M3SplashColors>; dark?: Partial<M3SplashColors> })[scheme]
@@ -168,7 +178,7 @@ export function createSplash(options: M3SplashOptions = {}): M3Splash {
   const colors: M3SplashColors = {
     ...SPLASH_BASELINE[scheme],
     ...clean(perScheme),
-    ...(options.remember === false ? {} : clean(readRemembered()[scheme])),
+    ...clean(remembered[scheme]),
   }
   const rounded = options.rounded ?? process.platform !== 'linux'
   const preset: M3SplashPreset = SPLASH_PRESETS.includes(options.preset as M3SplashPreset) ? options.preset! : 'classic'

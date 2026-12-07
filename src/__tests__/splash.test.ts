@@ -93,9 +93,25 @@ describe('createSplash', () => {
   it('remembers the colors the page sends', () => {
     createSplash({})
     handlers.get(IPC.splashColors)!({}, 'light', { primary: '#123456', bogus: '#fff' })
-    expect(JSON.parse(readFileSync(join(userData, 'm3-splash.json'), 'utf8'))).toEqual({ light: { primary: '#123456' } })
+    expect(JSON.parse(readFileSync(join(userData, 'm3-splash.json'), 'utf8'))).toEqual({ light: { primary: '#123456' }, last: 'light' })
     handlers.get(IPC.splashColors)!({}, 'purple', { primary: '#000000' })
-    expect(Object.keys(JSON.parse(readFileSync(join(userData, 'm3-splash.json'), 'utf8')))).toEqual(['light'])
+    expect(Object.keys(JSON.parse(readFileSync(join(userData, 'm3-splash.json'), 'utf8')))).toEqual(['light', 'last'])
+  })
+
+  it('opens in the scheme the app last showed: nativeTheme still says light on Linux when it opens', () => {
+    state.dark = false
+    // A file from an older version, without `last`: its only scheme
+    writeFileSync(join(userData, 'm3-splash.json'), JSON.stringify({ dark: { primary: '#adc6ff' } }))
+    expect(html(createSplash({ title: 'A' }).window)).toContain('--primary:#adc6ff')
+    rememberSplashColors('dark', { primary: '#b1d36b' })
+    expect(html(createSplash({ title: 'A' }).window)).toContain('--primary:#b1d36b')
+    // An app set to light on a dark system: light
+    state.dark = true
+    rememberSplashColors('light', { primary: '#4c6700' })
+    expect(html(createSplash({ title: 'A' }).window)).toContain('--primary:#4c6700')
+    // An explicit theme still wins; without remembering, the system's
+    expect(html(createSplash({ title: 'A', theme: 'dark' }).window)).toContain('--primary:#b1d36b')
+    expect(html(createSplash({ title: 'A', remember: false }).window)).toContain(`--primary:${SPLASH_BASELINE.dark.primary}`)
   })
 
   it('updates the bar and the status from main and from the page', () => {
