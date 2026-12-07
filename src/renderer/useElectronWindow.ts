@@ -98,16 +98,20 @@ function sendSplashColors(b: M3Bridge) {
 function watchColors(b: M3Bridge) {
   if (stopColors || !b.splashColors || typeof MutationObserver === 'undefined') return
   let timer: ReturnType<typeof setTimeout> | undefined
-  const later = () => { clearTimeout(timer); timer = setTimeout(() => sendSplashColors(b), 800) }
+  const later = () => { clearTimeout(timer); timer = setTimeout(() => { timer = undefined; sendSplashColors(b) }, 800) }
+  // Closing the window right after a change (pick a palette, quit) would drop it: send what's pending as the page goes
+  const flush = () => { if (timer) { clearTimeout(timer); timer = undefined; sendSplashColors(b) } }
   const observer = new MutationObserver(later)
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-palette', 'data-theme', 'data-contrast'] })
   const media = window.matchMedia?.('(prefers-color-scheme: dark)')
   media?.addEventListener?.('change', later)
+  window.addEventListener('pagehide', flush)
   later()
   stopColors = () => {
     clearTimeout(timer)
     observer.disconnect()
     media?.removeEventListener?.('change', later)
+    window.removeEventListener('pagehide', flush)
   }
 }
 

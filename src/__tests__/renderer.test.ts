@@ -295,6 +295,17 @@ describe('bootsplash from the page', () => {
     document.documentElement.classList.add('dark')
     await vi.advanceTimersByTimeAsync(900)
     expect(splashColors).toHaveBeenLastCalledWith('dark', expect.objectContaining({ primary: '#123456' }))
+    // A change right before the window closes: sent as the page goes, not lost with the timer
+    const calls = splashColors.mock.calls.length
+    document.documentElement.style.setProperty('--color-primary', '#abcdef')
+    await vi.advanceTimersByTimeAsync(100)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(splashColors).toHaveBeenCalledTimes(calls + 1)
+    expect(splashColors).toHaveBeenLastCalledWith('dark', expect.objectContaining({ primary: '#abcdef' }))
+    // Nothing pending: closing sends nothing more
+    window.dispatchEvent(new Event('pagehide'))
+    await vi.advanceTimersByTimeAsync(900)
+    expect(splashColors).toHaveBeenCalledTimes(calls + 1)
     w.unmount()
     document.documentElement.classList.remove('dark')
     document.documentElement.removeAttribute('style')
