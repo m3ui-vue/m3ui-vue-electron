@@ -21,8 +21,10 @@ export type { M3SplashColors, M3SplashIndicator, M3SplashPreset } from './splash
 export interface M3SplashOptions {
   /**
    * The layout: `'classic'` (default: logo, name, bar, status on the surface), `'banner'` (landscape on the primary
-   * container, logo beside a large name), `'minimal'` (the logo and a short bar) or `'immersive'` (the whole window in
-   * the primary color). Each has its own window and logo size; `width`, `height` and `logoSize` change them
+   * container, logo beside a large name), `'minimal'` (the logo and a short bar), `'immersive'` (the whole window in
+   * the primary color), `'spotlight'` (the logo under a breathing glow), `'split'` (a primary pane with the logo beside
+   * the name), `'expressive'` (the logo on a turning M3 Expressive shape) or `'aurora'` (blurred color fields behind a
+   * large name). Each has its own window and logo size; `width`, `height` and `logoSize` change them
    */
   preset?: M3SplashPreset
   /** `'wavy'` (default: M3 Expressive's wavy indicator) or `'linear'` (the flat one) */
@@ -34,7 +36,7 @@ export interface M3SplashOptions {
    * initial in a circle
    */
   logo?: string
-  /** The logo's size in px. Default per preset (96 classic, 72 banner, 112 minimal and immersive) */
+  /** The logo's size in px. Default per preset (96 classic, 72 banner, 112 minimal and immersive, 88 spotlight, 96 split, 80 expressive, 48 aurora) */
   logoSize?: number
   /** The first status line. Default empty */
   status?: string
@@ -57,7 +59,7 @@ export interface M3SplashOptions {
    * .rememberSplashColors()`, keep them in the userData folder). Default true
    */
   remember?: boolean
-  /** Window size. Default per preset: classic 300 × 340, banner 520 × 280, minimal 240 × 240, immersive 360 × 420 */
+  /** Window size. Default per preset: classic 300 × 340, banner 520 × 280, minimal 240 × 240, immersive 360 × 420, spotlight 320 × 360, split 560 × 300, expressive 320 × 380, aurora 440 × 300 */
   width?: number
   height?: number
   /**
