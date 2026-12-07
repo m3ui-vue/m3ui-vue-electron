@@ -211,6 +211,13 @@ function pageColor(): [number, number, number] {
 
 function sendOverlay() {
   if (!bar.value || !probe.value) return
+  // An MSplash over the app (m3ui-vue marks <html data-m3-splash> until its exit ends): no page element can cover
+  // the native buttons, so they take its background, symbols included, and blend into it
+  const splash = document.documentElement.hasAttribute('data-m3-splash') ? document.querySelector<HTMLElement>('.m3-splash') : null
+  if (splash) {
+    const color = toHex(getComputedStyle(splash).backgroundColor, pageColor())
+    if (color) return win.setOverlay({ color, symbolColor: color })
+  }
   const color = toHex(getComputedStyle(bar.value).backgroundColor, pageColor())
   const symbolColor = toHex(getComputedStyle(probe.value).color)
   if (color && symbolColor) win.setOverlay({ color, symbolColor })
@@ -232,7 +239,7 @@ function startSync() {
   if (observer || !native.value || isMac.value) return
   follow()
   observer = new MutationObserver(() => follow())
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-palette', 'data-theme'] })
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-palette', 'data-theme', 'data-m3-splash'] })
   media = window.matchMedia?.('(prefers-color-scheme: dark)') ?? null
   media?.addEventListener?.('change', onScheme)
 }

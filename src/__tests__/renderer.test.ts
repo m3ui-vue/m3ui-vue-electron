@@ -244,6 +244,32 @@ describe('MTitleBar', () => {
     w.unmount()
     vi.restoreAllMocks()
   })
+
+  it('native controls under an MSplash: the overlay takes its background, symbols too, then the bar again', async () => {
+    const { bridge } = fakeBridge({ controls: 'native', platform: 'win32' })
+    const real = window.getComputedStyle
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element) => {
+      const c = real(el)
+      if (el.classList.contains('m3-title-bar')) return { ...c, backgroundColor: 'rgb(10, 20, 30)' } as CSSStyleDeclaration
+      if (el.classList.contains('m3-title-bar-probe')) return { ...c, color: 'rgb(73, 69, 79)' } as CSSStyleDeclaration
+      if (el.classList.contains('m3-splash')) return { ...c, backgroundColor: 'rgb(254, 247, 255)' } as CSSStyleDeclaration
+      return c
+    })
+    // What m3ui-vue's MSplash renders and marks while it's on screen
+    const splash = document.createElement('div')
+    splash.className = 'm3-splash'
+    document.body.append(splash)
+    document.documentElement.setAttribute('data-m3-splash', '')
+    const w = mount(MTitleBar, { attachTo: document.body })
+    await flushPromises()
+    expect(bridge.setOverlay.mock.calls.at(-1)![0]).toEqual({ color: '#fef7ff', symbolColor: '#fef7ff' })
+    splash.remove()
+    document.documentElement.removeAttribute('data-m3-splash')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(bridge.setOverlay.mock.calls.at(-1)![0]).toEqual({ color: '#0a141e', symbolColor: '#49454f' })
+    w.unmount()
+    vi.restoreAllMocks()
+  })
 })
 
 describe('bootsplash from the page', () => {
