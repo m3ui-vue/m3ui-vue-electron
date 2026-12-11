@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@m3ui-vue/electron": "workspace:*",
-    "@m3ui-vue/m3ui-vue": "^1.18.0",
+    "@m3ui-vue/m3ui-vue": "^2.0.2",
     "vue": "^3.5.46"
   },
   "devDependencies": {
